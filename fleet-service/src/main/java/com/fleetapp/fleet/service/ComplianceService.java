@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * The documents that are about to expire, or have already.
@@ -33,9 +34,19 @@ public class ComplianceService {
     public List<VehicleDocumentResponse> vehicleDocumentsExpiringWithin(int days) {
         LocalDate from = LocalDate.now();
         LocalDate to = from.plusDays(days);
+        CurrentUser user = CurrentUser.get();
+        UUID orgId = user.organisationId();
+
+        if (isFleetOwner(user)) {
+            UUID fleetId = userAssignedFleetId(user);
+            return vehicleDocumentRepository
+                    .findByOrganisationIdAndAssignedFleetIdAndExpiryDateBetweenAndDeletedAtIsNull(orgId, fleetId, from, to)
+                    .stream()
+                    .map(VehicleDocumentResponse::from)
+                    .toList();
+        }
         return vehicleDocumentRepository
-                .findByOrganisationIdAndExpiryDateBetweenAndDeletedAtIsNull(
-                        CurrentUser.get().organisationId(), from, to)
+                .findByOrganisationIdAndExpiryDateBetweenAndDeletedAtIsNull(orgId, from, to)
                 .stream()
                 .map(VehicleDocumentResponse::from)
                 .toList();
@@ -44,9 +55,19 @@ public class ComplianceService {
     public List<DriverDocumentResponse> driverDocumentsExpiringWithin(int days) {
         LocalDate from = LocalDate.now();
         LocalDate to = from.plusDays(days);
+        CurrentUser user = CurrentUser.get();
+        UUID orgId = user.organisationId();
+
+        if (isFleetOwner(user)) {
+            UUID fleetId = userAssignedFleetId(user);
+            return driverDocumentRepository
+                    .findByOrganisationIdAndAssignedFleetIdAndExpiryDateBetweenAndDeletedAtIsNull(orgId, fleetId, from, to)
+                    .stream()
+                    .map(DriverDocumentResponse::from)
+                    .toList();
+        }
         return driverDocumentRepository
-                .findByOrganisationIdAndExpiryDateBetweenAndDeletedAtIsNull(
-                        CurrentUser.get().organisationId(), from, to)
+                .findByOrganisationIdAndExpiryDateBetweenAndDeletedAtIsNull(orgId, from, to)
                 .stream()
                 .map(DriverDocumentResponse::from)
                 .toList();
@@ -59,9 +80,21 @@ public class ComplianceService {
      */
     public List<VehicleDocumentResponse> expiredVehicleDocuments() {
         LocalDate today = LocalDate.now();
+        CurrentUser user = CurrentUser.get();
+        UUID orgId = user.organisationId();
+
+        if (isFleetOwner(user)) {
+            UUID fleetId = userAssignedFleetId(user);
+            return vehicleDocumentRepository
+                    .findByOrganisationIdAndAssignedFleetIdAndExpiryDateBetweenAndDeletedAtIsNull(
+                            orgId, fleetId, today.minusYears(LOOKBACK_YEARS), today.minusDays(1))
+                    .stream()
+                    .map(VehicleDocumentResponse::from)
+                    .toList();
+        }
         return vehicleDocumentRepository
                 .findByOrganisationIdAndExpiryDateBetweenAndDeletedAtIsNull(
-                        CurrentUser.get().organisationId(), today.minusYears(LOOKBACK_YEARS), today.minusDays(1))
+                        orgId, today.minusYears(LOOKBACK_YEARS), today.minusDays(1))
                 .stream()
                 .map(VehicleDocumentResponse::from)
                 .toList();
@@ -69,11 +102,51 @@ public class ComplianceService {
 
     public List<DriverDocumentResponse> expiredDriverDocuments() {
         LocalDate today = LocalDate.now();
+        CurrentUser user = CurrentUser.get();
+        UUID orgId = user.organisationId();
+
+        if (isFleetOwner(user)) {
+            UUID fleetId = userAssignedFleetId(user);
+            return driverDocumentRepository
+                    .findByOrganisationIdAndAssignedFleetIdAndExpiryDateBetweenAndDeletedAtIsNull(
+                            orgId, fleetId, today.minusYears(LOOKBACK_YEARS), today.minusDays(1))
+                    .stream()
+                    .map(DriverDocumentResponse::from)
+                    .toList();
+        }
         return driverDocumentRepository
                 .findByOrganisationIdAndExpiryDateBetweenAndDeletedAtIsNull(
-                        CurrentUser.get().organisationId(), today.minusYears(LOOKBACK_YEARS), today.minusDays(1))
+                        orgId, today.minusYears(LOOKBACK_YEARS), today.minusDays(1))
                 .stream()
                 .map(DriverDocumentResponse::from)
                 .toList();
+    }
+
+    private boolean isFleetOwner(CurrentUser user) {
+        return "FLEET_OWNER".equals(user.role());
+    }
+
+    private UUID userAssignedFleetId(CurrentUser user) {
+        String fleetClaim = extractFleetClaim();
+        if (fleetClaim != null) {
+            return UUID.fromString(fleetClaim);
+        }
+        throw new IllegalStateException("FLEET_OWNER user has no assigned fleet");
+    }
+
+    private String extractFleetClaim() {
+        String token = CurrentUser.get().token();
+        if (token == null) return null;
+
+        try {
+            String[] parts = token.split("\\.");
+            if (parts.length != 3) return null;
+
+            String payload = new String(java.util.Base64.getUrlDecoder().decode(parts[1]), java.nio.charset.StandardCharsets.UTF_8);
+            var json = new com.fasterxml.jackson.databind.ObjectMapper().readTree(payload);
+            return json.has("fleet") ? json.get("fleet").asText() : null;
+        } catch (Exception e) {
+            return null;
+        }
     }
 }

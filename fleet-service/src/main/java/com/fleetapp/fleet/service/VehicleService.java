@@ -21,28 +21,55 @@ public class VehicleService {
     private final VehicleRepository vehicleRepository;
 
     public List<Vehicle> list() {
-        return vehicleRepository.findByOrganisationIdAndDeletedAtIsNull(CurrentUser.get().organisationId());
+        CurrentUser user = CurrentUser.get();
+        UUID orgId = user.organisationId();
+
+        if (isFleetOwner(user)) {
+            UUID fleetId = userAssignedFleetId(user);
+            return vehicleRepository.findByOrganisationIdAndAssignedFleetIdAndDeletedAtIsNull(orgId, fleetId);
+        }
+        return vehicleRepository.findByOrganisationIdAndDeletedAtIsNull(orgId);
     }
 
     public List<Vehicle> listByStatus(VehicleStatus status) {
-        return vehicleRepository.findByOrganisationIdAndStatusAndDeletedAtIsNull(
-                CurrentUser.get().organisationId(), status);
+        CurrentUser user = CurrentUser.get();
+        UUID orgId = user.organisationId();
+
+        if (isFleetOwner(user)) {
+            UUID fleetId = userAssignedFleetId(user);
+            return vehicleRepository.findByOrganisationIdAndAssignedFleetIdAndStatusAndDeletedAtIsNull(orgId, fleetId, status);
+        }
+        return vehicleRepository.findByOrganisationIdAndStatusAndDeletedAtIsNull(orgId, status);
     }
 
     public Vehicle get(UUID id) {
-        return vehicleRepository.findByIdAndOrganisationIdAndDeletedAtIsNull(id, CurrentUser.get().organisationId())
+        CurrentUser user = CurrentUser.get();
+        UUID orgId = user.organisationId();
+
+        if (isFleetOwner(user)) {
+            UUID fleetId = userAssignedFleetId(user);
+            return vehicleRepository.findByIdAndOrganisationIdAndAssignedFleetIdAndDeletedAtIsNull(id, orgId, fleetId)
+                    .orElseThrow(() -> new EntityNotFoundException("Vehicle not found: " + id));
+        }
+        return vehicleRepository.findByIdAndOrganisationIdAndDeletedAtIsNull(id, orgId)
                 .orElseThrow(() -> new EntityNotFoundException("Vehicle not found: " + id));
     }
 
     @Transactional
     public Vehicle create(VehicleCreateDto dto) {
+        CurrentUser user = CurrentUser.get();
         Vehicle vehicle = new Vehicle();
-        vehicle.setOrganisationId(CurrentUser.get().organisationId());
+        vehicle.setOrganisationId(user.organisationId());
         vehicle.setRegNo(dto.regNo());
         vehicle.setType(dto.type());
         vehicle.setMakeModel(dto.makeModel());
         vehicle.setCapacityTons(dto.capacityTons());
-        vehicle.setCreatedBy(CurrentUser.get().userId());
+        vehicle.setCreatedBy(user.userId());
+
+        // Set assignedFleetId: FLEET_OWNER gets it from JWT; ADMIN/SUPER_ADMIN can specify
+        UUID fleetId = resolveAssignedFleetId(user, dto.assignedFleetId());
+        vehicle.setAssignedFleetId(fleetId);
+
         return vehicleRepository.save(vehicle);
     }
 
@@ -58,7 +85,19 @@ public class VehicleService {
         if (dto.status() != null) {
             vehicle.setStatus(dto.status());
         }
+        if (dto.assignedFleetId() != null) {
+            vehicle.setAssignedFleetId(dto.assignedFleetId());
+        }
         return vehicleRepository.save(vehicle);
+    }
+
+    private UUID resolveAssignedFleetId(CurrentUser user, UUID dtoFleetId) {
+        if (isFleetOwner(user)) {
+            // FLEET_OWNER always gets their fleet from JWT
+            return userAssignedFleetId(user);
+        }
+        // ADMIN/SUPER_ADMIN can specify or leave null
+        return dtoFleetId;
     }
 
     /**
@@ -84,5 +123,38 @@ public class VehicleService {
     @Transactional
     public Vehicle save(Vehicle vehicle) {
         return vehicleRepository.save(vehicle);
+    }
+
+    private boolean isFleetOwner(CurrentUser user) {
+        return "FLEET_OWNER".equals(user.role());
+    }
+
+    private UUID userAssignedFleetId(CurrentUser user) {
+        // The fleet claim is stored in the JWT as "fleet" claim
+        // For FLEET_OWNER, this should be their assigned_fleet_id
+        String fleetClaim = extractFleetClaim();
+        if (fleetClaim != null) {
+            return UUID.fromString(fleetClaim);
+        }
+        throw new IllegalStateException("FLEET_OWNER user has no assigned fleet");
+    }
+
+    private String extractFleetClaim() {
+        // The raw JWT token is available from CurrentUser.token()
+        // We can parse it to extract the "fleet" claim
+        String token = CurrentUser.get().token();
+        if (token == null) return null;
+
+        try {
+            // Parse JWT without verification to extract the claim
+            String[] parts = token.split("\\.");
+            if (parts.length != 3) return null;
+
+            String payload = new String(java.util.Base64.getUrlDecoder().decode(parts[1]), java.nio.charset.StandardCharsets.UTF_8);
+            var json = new com.fasterxml.jackson.databind.ObjectMapper().readTree(payload);
+            return json.has("fleet") ? json.get("fleet").asText() : null;
+        } catch (Exception e) {
+            return null;
+        }
     }
 }

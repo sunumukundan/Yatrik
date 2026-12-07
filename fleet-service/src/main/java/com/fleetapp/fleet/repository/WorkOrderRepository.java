@@ -18,4 +18,11 @@ public interface WorkOrderRepository extends JpaRepository<WorkOrder, UUID> {
     List<WorkOrder> findByOrganisationIdAndDeletedAtIsNullOrderByRaisedOnDesc(UUID organisationId);
 
     Optional<WorkOrder> findByIdAndOrganisationIdAndDeletedAtIsNull(UUID id, UUID organisationId);
+
+    // Fleet-scoped queries for FLEET_OWNER role
+    List<WorkOrder> findByOrganisationIdAndAssignedFleetIdAndDeletedAtIsNullOrderByRaisedOnDesc(UUID organisationId, UUID fleetId);
+
+    List<WorkOrder> findByOrganisationIdAndAssignedFleetIdAndStatusAndDeletedAtIsNull(UUID organisationId, UUID fleetId, WorkOrderStatus status);
+
+    Optional<WorkOrder> findByIdAndOrganisationIdAndAssignedFleetIdAndDeletedAtIsNull(UUID id, UUID organisationId, UUID fleetId);
 }

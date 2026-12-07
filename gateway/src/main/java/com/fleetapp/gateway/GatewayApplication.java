@@ -16,8 +16,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 public class GatewayApplication {
 
     public static void main(String[] args) {
-        // Configure Spring Boot to use a different port for development
-        System.setProperty("server.port", "8080");
+        // Configure Spring Boot path matching strategy
         System.setProperty("spring.mvc.pathmatch.matching-strategy", "ant_path_matcher");
         SpringApplication.run(GatewayApplication.class, args);
     }

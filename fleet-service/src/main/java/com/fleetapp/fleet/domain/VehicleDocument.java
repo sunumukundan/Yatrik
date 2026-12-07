@@ -7,6 +7,8 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -30,6 +32,10 @@ public class VehicleDocument extends TenantEntity {
     @GeneratedValue
     private UUID id;
 
+    @ManyToOne
+    @JoinColumn(name = "vehicle_id", nullable = false, insertable = false, updatable = false)
+    private Vehicle vehicle;
+
     @Column(name = "vehicle_id", nullable = false)
     private UUID vehicleId;
 
@@ -52,4 +58,12 @@ public class VehicleDocument extends TenantEntity {
 
     @Column(name = "reminder_sent_at")
     private Instant reminderSentAt;
+
+    /**
+     * Fleet assignment for FLEET_OWNER role.
+     * A FLEET_OWNER only sees documents for vehicles in their fleet.
+     * Null means the document is visible to ADMIN/SUPER_ADMIN roles.
+     */
+    @Column(name = "assigned_fleet_id")
+    private UUID assignedFleetId;
 }

@@ -1,9 +1,10 @@
 package com.fleetapp.identity.web.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
 
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class SignupRequestDto {
 
     @NotBlank(message = "Email is required")
@@ -13,8 +14,9 @@ public class SignupRequestDto {
     @NotBlank(message = "Password is required")
     private String password;
 
-    @Pattern(regexp = "^\\+?[0-9]{10,15}$", message = "Invalid phone format")
     private String phone = ""; // Optional - defaults to empty string
+
+    private String organisationName = ""; // Optional - defaults to empty string
 
     public SignupRequestDto() {}
 
@@ -34,6 +36,10 @@ public class SignupRequestDto {
 
     public String phone() {
         return phone;
+    }
+
+    public String organisationName() {
+        return organisationName;
     }
 
     public String getEmail() {
@@ -58,5 +64,13 @@ public class SignupRequestDto {
 
     public void setPhone(String phone) {
         this.phone = phone;
+    }
+
+    public String getOrganisationName() {
+        return organisationName;
+    }
+
+    public void setOrganisationName(String organisationName) {
+        this.organisationName = organisationName;
     }
 }

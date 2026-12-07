@@ -72,6 +72,25 @@ public class Organisation extends AuditedEntity {
     @Column(name = "support_phone", length = 20)
     private String supportPhone;
 
+    // Extended white-label fields
+    @Column(name = "favicon_url", length = 500)
+    private String faviconUrl;
+
+    @Column(name = "custom_domain", length = 500)
+    private String customDomain;
+
+    @Column(name = "enable_branded_login")
+    private Boolean enableBrandedLogin = false;
+
+    @Column(name = "enable_custom_domain")
+    private Boolean enableCustomDomain = false;
+
+    @Column(name = "terms_of_service_url", length = 500)
+    private String termsOfServiceUrl;
+
+    @Column(name = "privacy_policy_url", length = 500)
+    private String privacyPolicyUrl;
+
     // License entitlement fields (managed by Super Admin)
     @Column(name = "license_admin_seats")
     private Integer licenseAdminSeats = 1;

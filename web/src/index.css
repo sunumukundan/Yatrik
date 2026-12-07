@@ -1,0 +1,137 @@
+@import 'tailwindcss';
+
+/*
+ * Yatrik dashboard theme.
+ *
+ * The audience is Indian transport operators working in bright, dusty environments
+ * on a phone held in one hand, often in a vehicle. So: large tap targets, high
+ * contrast, and a light theme that stays readable in daylight.
+ */
+
+@theme {
+  --color-brand-50: #eef6ff;
+  --color-brand-100: #d9eaff;
+  --color-brand-200: #bcdbff;
+  --color-brand-300: #8ec4ff;
+  --color-brand-400: #59a3ff;
+  --color-brand-500: #337dff;
+  --color-brand-600: #1b5df5;
+  --color-brand-700: #1549e1;
+  --color-brand-800: #183cb6;
+  --color-brand-900: #19378f;
+  --color-brand-950: #142357;
+
+  --color-ink-50: #f7f8fa;
+  --color-ink-100: #eef0f4;
+  --color-ink-200: #dde1e9;
+  --color-ink-300: #c2c8d4;
+  --color-ink-400: #929aab;
+  --color-ink-500: #6f7789;
+  --color-ink-600: #565d6d;
+  --color-ink-700: #464c58;
+  --color-ink-800: #3b404a;
+  --color-ink-900: #34383f;
+  --color-ink-950: #22252b;
+
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', 'Cascadia Code', Menlo, monospace;
+
+  /*
+   * Chart tokens.
+   *
+   * These are the categorical palette's first three slots, validated against the
+   * white chart surface for lightness band, chroma floor, CVD separation and
+   * normal-vision separation. Three slots is the cap for this palette: past three,
+   * an all-pairs comparison puts yellow beside orange and the pair fails.
+   *
+   * Aqua sits at 2.82:1 against white, below the 3:1 bar — so every chart using it
+   * ships visible labels and a table view, which is the relief the low-contrast
+   * result requires.
+   */
+  --chart-surface: #ffffff;
+  --chart-1: #2a78d6; /* blue   — freight, the primary series */
+  --chart-2: #eb6834; /* orange — expenses */
+  --chart-3: #1baf7a; /* aqua   — profit */
+  --chart-grid: #e1e0d9;
+  --chart-axis: #c3c2b7;
+  --chart-ink: #0b0b0b;
+  --chart-ink-secondary: #52514e;
+  --chart-ink-muted: #898781;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-ink-50 text-ink-900 font-sans antialiased;
+  }
+
+  /* Numeric columns line up only if the digits are tabular. */
+  .tnum {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: 'tnum';
+  }
+}
+
+@layer components {
+  .card {
+    @apply bg-white border border-ink-200 rounded-xl shadow-sm;
+  }
+
+  /*
+   * The button base is shared by every variant, so the variants are grouped
+   * selectors rather than each one @apply-ing a `btn` class — Tailwind v4 only
+   * allows @apply of real utilities, not of other component classes.
+   */
+  .btn,
+  .btn-primary,
+  .btn-secondary,
+  .btn-ghost,
+  .btn-danger {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg font-medium
+           transition-colors focus-visible:outline-2 focus-visible:outline-offset-2
+           focus-visible:outline-brand-600 disabled:opacity-50 disabled:cursor-not-allowed
+           min-h-11 px-4 text-sm;
+  }
+
+  .btn-primary {
+    @apply bg-brand-600 text-white hover:bg-brand-700;
+  }
+
+  .btn-secondary {
+    @apply bg-white text-ink-800 border border-ink-300 hover:bg-ink-50;
+  }
+
+  .btn-ghost {
+    @apply text-ink-600 hover:bg-ink-100;
+  }
+
+  .btn-danger {
+    @apply bg-red-600 text-white hover:bg-red-700;
+  }
+
+  .input {
+    @apply w-full rounded-lg border border-ink-300 bg-white px-3 py-2.5 text-sm
+           text-ink-900 placeholder:text-ink-400 min-h-11
+           focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20
+           disabled:bg-ink-100 disabled:text-ink-500;
+  }
+
+  .label {
+    @apply block text-sm font-medium text-ink-700 mb-1.5;
+  }
+
+  .badge {
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium;
+  }
+
+  .th {
+    @apply px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-ink-500;
+  }
+
+  .td {
+    @apply px-4 py-3 text-sm text-ink-800;
+  }
+}

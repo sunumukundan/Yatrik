@@ -63,4 +63,12 @@ public class Vehicle extends TenantEntity {
      */
     @Column(name = "last_service_odometer_km")
     private BigDecimal lastServiceOdometerKm;
+
+    /**
+     * Fleet assignment for FLEET_OWNER role.
+     * A FLEET_OWNER only sees vehicles assigned to their fleet.
+     * Null means the vehicle is visible to ADMIN/SUPER_ADMIN roles.
+     */
+    @Column(name = "assigned_fleet_id")
+    private UUID assignedFleetId;
 }

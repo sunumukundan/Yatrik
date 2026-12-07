@@ -51,4 +51,12 @@ public class Driver extends TenantEntity {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private DriverStatus status = DriverStatus.ACTIVE;
+
+    /**
+     * Fleet assignment for FLEET_OWNER role.
+     * A FLEET_OWNER only sees drivers assigned to their fleet.
+     * Null means the driver is visible to ADMIN/SUPER_ADMIN roles.
+     */
+    @Column(name = "assigned_fleet_id")
+    private UUID assignedFleetId;
 }

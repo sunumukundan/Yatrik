@@ -39,6 +39,11 @@ public class IdentityExceptionHandler {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(body(ex.getMessage()));
     }
 
+    @ExceptionHandler(EmailAlreadyRegisteredException.class)
+    public ResponseEntity<Map<String, Object>> handleEmailAlreadyRegistered(EmailAlreadyRegisteredException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(body(ex.getMessage()));
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Map<String, Object>> handleIllegalArgument(IllegalArgumentException ex) {
         // e.g. "Invalid or expired OTP" from AuthService.
@@ -56,7 +61,7 @@ public class IdentityExceptionHandler {
 
     @ExceptionHandler(IllegalStateException.class)
     public ResponseEntity<Map<String, Object>> handleIllegalState(IllegalStateException ex) {
-        // e.g. the SMS provider failed to deliver the OTP. The user simply never received a
+        // e.g. the WhatsApp provider failed to deliver the OTP. The user simply never received a
         // code, so this is not an authentication failure — tell them to request a new one
         // rather than leaking an "unauthorized" signal mid-sign-in.
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(body("Failed to send the verification code. Please request a new one."));

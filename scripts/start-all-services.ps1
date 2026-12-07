@@ -7,7 +7,7 @@
     This script starts all services in background and writes logs to files under /scripts/logs/
     Services:
     1. PostgreSQL databases (via docker-compose)
-    2. Identity Service (port 8095)
+    2. Identity Service (port 8096)
     3. Gateway (port 8080)
     4. Fleet Service (port 8082)
     5. Trip Service (port 8083)
@@ -72,7 +72,7 @@ $envVars = @{
 }
 
 $services = @(
-    @{ Name = "Identity Service"; Path = "D:\Github\Yatrik\identity-service"; Port = 8095; Profile = "default" },
+    @{ Name = "Identity Service"; Path = "D:\Github\Yatrik\identity-service"; Port = 8096; Profile = "default" },
     @{ Name = "Gateway"; Path = "D:\Github\Yatrik\gateway"; Port = 8080; Profile = "default" },
     @{ Name = "Fleet Service"; Path = "D:\Github\Yatrik\fleet-service"; Port = 8082; Profile = "default" },
     @{ Name = "Trip Service"; Path = "D:\Github\Yatrik\trip-service"; Port = 8083; Profile = "default" },
@@ -155,7 +155,7 @@ Write-Host ""
 Write-Host "Service URLs:" -ForegroundColor Cyan
 Write-Host "  Frontend:          http://localhost:5173"
 Write-Host "  Gateway (API):     http://localhost:8080"
-Write-Host "  Identity Service:  http://localhost:8095"
+Write-Host "  Identity Service:  http://localhost:8096"
 Write-Host "  Fleet Service:     http://localhost:8082"
 Write-Host "  Trip Service:      http://localhost:8083"
 Write-Host "  Ledger Service:    http://localhost:8084"

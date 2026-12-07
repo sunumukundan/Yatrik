@@ -3,6 +3,7 @@ package com.fleetapp.fleet.web.dto;
 import com.fleetapp.fleet.domain.VehicleStatus;
 
 import java.math.BigDecimal;
+import java.util.UUID;
 
 /**
  * Every field is optional: a null field is left unchanged. The registration number is
@@ -12,5 +13,6 @@ import java.math.BigDecimal;
 public record VehicleUpdateDto(
         String makeModel,
         BigDecimal capacityTons,
-        VehicleStatus status
+        VehicleStatus status,
+        UUID assignedFleetId
 ) {}

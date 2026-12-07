@@ -1,11 +1,18 @@
 package com.fleetapp.identity.config;
 
 import com.fleetapp.identity.security.JwtAuthFilter;
-import lombok.RequiredArgsConstructor;
+import com.fleetapp.identity.security.JwtService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
+import org.springframework.boot.autoconfigure.security.SecurityProperties;
+import org.springframework.core.annotation.Order;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.annotation.web.configurers.AnonymousConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -26,21 +33,47 @@ import java.util.List;
  * they are asking for one. Everything else still needs a token.
  */
 @Configuration
-@RequiredArgsConstructor
+@EnableMethodSecurity(securedEnabled = true, jsr250Enabled = true)
+@EnableWebSecurity
 public class SecurityConfig {
 
-    private final JwtAuthFilter jwtAuthFilter;
+    /**
+     * Define JwtService as a primary bean here to avoid duplicate beans from
+     * CommonSecurityConfig (which may not be fully excluded by component scan).
+     * This ensures both JwtAuthFilter and AuthService use the SAME JwtService instance.
+     */
+    @Bean
+    @Primary
+    public JwtService jwtService(@Value("${app.jwt.secret}") String secret,
+                                  @Value("${app.jwt.access-token-minutes:30}") long accessTokenMinutes) {
+        return new JwtService(secret, accessTokenMinutes);
+    }
 
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+    public JwtAuthFilter jwtAuthFilter(JwtService jwtService) {
+        return new JwtAuthFilter(jwtService);
+    }
+
+    @Bean
+    @Order(SecurityProperties.BASIC_AUTH_ORDER - 10)  // Ensure this filter chain takes precedence
+    public SecurityFilterChain filterChain(HttpSecurity http, JwtAuthFilter jwtAuthFilter) throws Exception {
         http
+                .securityMatcher("/**")  // Explicitly match all paths
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .anonymous(AnonymousConfigurer::disable)  // Disable anonymous auth - JWT is stateless
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(org.springframework.http.HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/auth/**", "/actuator/health", "/error").permitAll()
                         .anyRequest().authenticated())
+                .exceptionHandling(ex -> ex.authenticationEntryPoint((request, response, authException) -> {
+                    response.setStatus(401);
+                    response.setHeader("WWW-Authenticate", "Bearer");
+                    response.setContentType("application/json");
+                    response.getWriter().write("{\"timestamp\":\"" + java.time.Instant.now()
+                            + "\",\"error\":\"Missing, invalid or expired access token\"}");
+                }))
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
@@ -53,7 +86,13 @@ public class SecurityConfig {
             "http://localhost:5173",
             "http://localhost:5174",
             "http://localhost:5175",
-            "http://localhost:3000"
+            "http://localhost:3000",
+            // Mobile app origins
+            "http://localhost:8081",
+            "http://10.0.2.2:8081",
+            "http://10.0.3.2:8081",
+            "capacitor://localhost",
+            "file://"
         ));
         configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
         configuration.setAllowedHeaders(List.of("*"));

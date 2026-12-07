@@ -11,6 +11,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/auth': { target: 'http://localhost:8080', changeOrigin: true },
+      '/users': { target: 'http://localhost:8080', changeOrigin: true },
       '/vehicles': { target: 'http://localhost:8080', changeOrigin: true },
       '/drivers': { target: 'http://localhost:8080', changeOrigin: true },
       '/trips': { target: 'http://localhost:8080', changeOrigin: true },
@@ -23,6 +24,7 @@ export default defineConfig({
       '/reports': { target: 'http://localhost:8080', changeOrigin: true },
       '/ledger': { target: 'http://localhost:8080', changeOrigin: true },
       '/reporting': { target: 'http://localhost:8080', changeOrigin: true },
+      '/platform': { target: 'http://localhost:8080', changeOrigin: true },
     },
   },
 })

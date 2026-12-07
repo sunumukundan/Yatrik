@@ -13,7 +13,7 @@ import java.time.temporal.ChronoUnit;
 /**
  * Generates and verifies OTPs.
  *
- * Delivery (SMS/WhatsApp/Email) goes through an {@link SmsSender} or {@link EmailSender} — the
+ * Delivery (WhatsApp/Email) goes through an {@link WhatsAppSender} or {@link EmailSender} — the
  * log-based one while {@code app.sms.provider=log} / {@code app.email.provider=log}, the Twilio
  * one when it is set to {@code twilio}. The OTP itself is never handled in plain text: only its
  * hash is stored, and verification is a BCrypt match. The sender must therefore never see the
@@ -28,7 +28,7 @@ public class OtpService {
     private static final int MAX_ATTEMPTS = 5;
 
     private final OtpRequestRepository otpRequestRepository;
-    private final SmsSender smsSender;
+    private final WhatsAppSender whatsAppSender;
     private final EmailSender emailSender;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
     private final SecureRandom random = new SecureRandom();
@@ -47,7 +47,8 @@ public class OtpService {
         if (identifierType.equals("email")) {
             emailSender.send(identifier, otp);
         } else {
-            smsSender.send(identifier, otp);
+            // Use WhatsApp instead of SMS for phone numbers
+            whatsAppSender.send(identifier, otp);
         }
     }
 
@@ -87,6 +88,18 @@ public class OtpService {
         int atIndex = identifier.indexOf('@');
         int dotIndex = identifier.lastIndexOf('.');
         return atIndex > 0 && dotIndex > atIndex + 1 && dotIndex < identifier.length() - 1;
+    }
+
+    /**
+     * Validates phone number format (10-15 digits, optional + prefix).
+     * Strips non-digit characters before validation.
+     */
+    public static boolean isValidPhone(String phone) {
+        if (phone == null || phone.isBlank()) {
+            return true; // Phone is optional
+        }
+        String digitsOnly = phone.replaceAll("[^0-9]", "");
+        return digitsOnly.matches("^[0-9]{10,15}$");
     }
 
     private String generateOtp() {

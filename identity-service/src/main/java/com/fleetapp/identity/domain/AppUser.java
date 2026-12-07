@@ -7,8 +7,6 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
@@ -61,8 +59,7 @@ public class AppUser extends TenantEntity {
     private UUID createdBy;
 
     // Fleet assignment for FLEET_OWNER role (nullable for other roles)
-    @ManyToOne
-    @JoinColumn(name = "assigned_fleet_id")
+    @Column(name = "assigned_fleet_id")
     private UUID assignedFleetId;
 
     // License seat tracking

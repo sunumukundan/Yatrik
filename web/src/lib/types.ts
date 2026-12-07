@@ -33,8 +33,22 @@ export type PaymentMode = 'CASH' | 'UPI' | 'BANK' | 'CHEQUE'
 export type ReminderChannel = 'WHATSAPP' | 'SMS' | 'PUSH'
 export type ReminderStatus = 'PENDING' | 'SENT' | 'FAILED'
 export type UserRole = 'SUPER_ADMIN' | 'ADMIN' | 'FLEET_OWNER' | 'DRIVER' | 'ACCOUNTANT'
+export type UserStatus = 'ACTIVE' | 'DISABLED'
 export type OrgStatus = 'TRIAL' | 'ACTIVE' | 'GRACE' | 'SUSPENDED' | 'CANCELLED'
 export type SubscriptionPlan = 'FREE' | 'STARTER' | 'GROWTH' | 'ENTERPRISE'
+
+export interface User {
+  id: string
+  email: string
+  name: string
+  phone: string
+  role: UserRole
+  status: UserStatus
+  organisationId: string
+  assignedFleetId: string | null
+  licenseSeatActive: boolean
+  createdBy: string | null
+}
 
 // ---------------------------------------------------------------- auth
 
@@ -413,4 +427,127 @@ export interface ReceivableRow {
   partyName: string
   partyType: string
   amountDue: number
+}
+
+// ---------------------------------------------------------------- platform admin (white-label)
+
+export interface OrganisationWhiteLabel {
+  id: string
+  name: string
+  gstNo: string | null
+  status: OrgStatus
+  plan: SubscriptionPlan
+  defaultLanguage: string
+
+  // White-label fields
+  displayName: string | null
+  logoUrl: string | null
+  primaryColor: string | null
+  accentColor: string | null
+  supportEmail: string | null
+  supportPhone: string | null
+  faviconUrl: string | null
+  customDomain: string | null
+  enableBrandedLogin: boolean | null
+  enableCustomDomain: boolean | null
+  termsOfServiceUrl: string | null
+  privacyPolicyUrl: string | null
+
+  // License fields
+  licenseAdminSeats: number | null
+  licenseFleetOwnerSeats: number | null
+  licenseStartDate: string | null
+  licenseEndDate: string | null
+  licenseGracePeriodDays: number | null
+
+  // Feature flags
+  featureDriversBillable: boolean | null
+  featureCustomDomain: boolean | null
+  featureBrandedSender: boolean | null
+
+  // Timestamps
+  createdAt: string
+  updatedAt: string
+  createdBy: string | null
+  updatedBy: string | null
+}
+
+export interface OrganisationCreate {
+  name: string
+  gstNo?: string | null
+  status?: OrgStatus
+  plan?: SubscriptionPlan
+  defaultLanguage?: string
+
+  // White-label
+  displayName?: string | null
+  logoUrl?: string | null
+  primaryColor?: string | null
+  accentColor?: string | null
+  supportEmail?: string | null
+  supportPhone?: string | null
+  faviconUrl?: string | null
+  customDomain?: string | null
+  enableBrandedLogin?: boolean | null
+  enableCustomDomain?: boolean | null
+  termsOfServiceUrl?: string | null
+  privacyPolicyUrl?: string | null
+
+  // License
+  licenseAdminSeats?: number | null
+  licenseFleetOwnerSeats?: number | null
+  licenseStartDate?: string | null
+  licenseEndDate?: string | null
+  licenseGracePeriodDays?: number | null
+
+  // Features
+  featureDriversBillable?: boolean | null
+  featureCustomDomain?: boolean | null
+  featureBrandedSender?: boolean | null
+}
+
+export interface OrganisationUpdate {
+  status?: OrgStatus
+  plan?: SubscriptionPlan
+  defaultLanguage?: string
+
+  // White-label
+  displayName?: string | null
+  logoUrl?: string | null
+  primaryColor?: string | null
+  accentColor?: string | null
+  supportEmail?: string | null
+  supportPhone?: string | null
+  faviconUrl?: string | null
+  customDomain?: string | null
+  enableBrandedLogin?: boolean | null
+  enableCustomDomain?: boolean | null
+  termsOfServiceUrl?: string | null
+  privacyPolicyUrl?: string | null
+
+  // License
+  licenseAdminSeats?: number | null
+  licenseFleetOwnerSeats?: number | null
+  licenseStartDate?: string | null
+  licenseEndDate?: string | null
+  licenseGracePeriodDays?: number | null
+
+  // Features
+  featureDriversBillable?: boolean | null
+  featureCustomDomain?: boolean | null
+  featureBrandedSender?: boolean | null
+}
+
+export interface PlatformOrganisation {
+  id: string
+  name: string
+  gstNo: string | null
+  status: OrgStatus
+  plan: SubscriptionPlan
+  userCount: number
+  adminCount: number
+  licenseAdminSeats: number
+  licenseFleetOwnerSeats: number
+  createdAt: string
+  updatedAt: string
 }

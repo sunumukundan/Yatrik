@@ -1,8 +1,10 @@
 package com.fleetapp.identity.web.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class LoginRequestDto {
 
     @NotBlank(message = "Email is required")

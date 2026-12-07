@@ -82,4 +82,12 @@ public class WorkOrder extends TenantEntity {
 
     @Column(columnDefinition = "TEXT")
     private String notes;
+
+    /**
+     * Fleet assignment for FLEET_OWNER role.
+     * A FLEET_OWNER only sees work orders for vehicles in their fleet.
+     * Null means the work order is visible to ADMIN/SUPER_ADMIN roles.
+     */
+    @Column(name = "assigned_fleet_id")
+    private UUID assignedFleetId;
 }

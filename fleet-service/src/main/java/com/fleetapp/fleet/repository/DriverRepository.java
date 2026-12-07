@@ -15,4 +15,11 @@ public interface DriverRepository extends JpaRepository<Driver, UUID> {
     Optional<Driver> findByIdAndOrganisationIdAndDeletedAtIsNull(UUID id, UUID organisationId);
 
     long countByOrganisationIdAndStatusAndDeletedAtIsNull(UUID organisationId, DriverStatus status);
+
+    // Fleet-scoped queries for FLEET_OWNER role
+    List<Driver> findByOrganisationIdAndAssignedFleetIdAndDeletedAtIsNull(UUID organisationId, UUID fleetId);
+
+    Optional<Driver> findByIdAndOrganisationIdAndAssignedFleetIdAndDeletedAtIsNull(UUID id, UUID organisationId, UUID fleetId);
+
+    long countByOrganisationIdAndAssignedFleetIdAndStatusAndDeletedAtIsNull(UUID organisationId, UUID fleetId, DriverStatus status);
 }

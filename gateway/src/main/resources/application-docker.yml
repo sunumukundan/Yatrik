@@ -1,0 +1,170 @@
+server:
+  port: ${PORT_GATEWAY:8080}
+
+spring:
+  cloud:
+    gateway:
+      routes:
+        # User management routes (identity-service port 8096)
+        - id: identity-service-users
+          uri: ${IDENTITY_SERVICE_URI:http://localhost:8096}
+          predicates:
+            - Path=/users/**
+          filters:
+            - StripPrefix=0
+
+        # Platform admin routes (identity-service port 8096) - SUPER_ADMIN only
+        - id: identity-service-platform-admin
+          uri: ${IDENTITY_SERVICE_URI:http://localhost:8096}
+          predicates:
+            - Path=/platform/admin/**
+          filters:
+            - StripPrefix=0
+
+        # All /auth/** routes - public (no authentication required)
+        - id: auth-otp-request
+          uri: ${IDENTITY_SERVICE_URI:http://localhost:8096}
+          predicates:
+            - Path=/auth/otp/request
+            - Method=POST
+
+        - id: auth-otp-verify
+          uri: ${IDENTITY_SERVICE_URI:http://localhost:8096}
+          predicates:
+            - Path=/auth/otp/verify
+            - Method=POST
+
+        - id: auth-refresh
+          uri: ${IDENTITY_SERVICE_URI:http://localhost:8096}
+          predicates:
+            - Path=/auth/refresh
+            - Method=POST
+          # No StripPrefix for refresh endpoint to maintain correct routing
+
+        - id: auth-login
+          uri: ${IDENTITY_SERVICE_URI:http://localhost:8096}
+          predicates:
+            - Path=/auth/login
+            - Method=POST
+
+        - id: auth-signup
+          uri: ${IDENTITY_SERVICE_URI:http://localhost:8096}
+          predicates:
+            - Path=/auth/signup
+            - Method=POST
+
+        - id: auth-logout
+          uri: ${IDENTITY_SERVICE_URI:http://localhost:8096}
+          predicates:
+            - Path=/auth/logout
+            - Method=POST
+          # No StripPrefix for logout endpoint to maintain correct routing
+
+        # Tenant white-label routes (identity-service port 8096)
+        - id: identity-service-tenant-white-label
+          uri: ${IDENTITY_SERVICE_URI:http://localhost:8096}
+          predicates:
+            - Path=/tenant/white-label/**
+          filters:
+            - StripPrefix=0
+
+        # Fleet Service routes (port 8082)
+        - id: fleet-service-vehicles
+          uri: ${FLEET_SERVICE_URI:http://localhost:8082}
+          predicates:
+            - Path=/vehicles/**
+          filters:
+            - StripPrefix=0
+
+        - id: fleet-service-drivers
+          uri: ${FLEET_SERVICE_URI:http://localhost:8082}
+          predicates:
+            - Path=/drivers/**
+          filters:
+            - StripPrefix=0
+
+        - id: fleet-service-maintenance
+          uri: ${FLEET_SERVICE_URI:http://localhost:8082}
+          predicates:
+            - Path=/maintenance/**
+          filters:
+            - StripPrefix=0
+
+        - id: fleet-service-work-orders
+          uri: ${FLEET_SERVICE_URI:http://localhost:8082}
+          predicates:
+            - Path=/work-orders/**
+          filters:
+            - StripPrefix=0
+
+        - id: fleet-service-compliance
+          uri: ${FLEET_SERVICE_URI:http://localhost:8082}
+          predicates:
+            - Path=/compliance/**
+          filters:
+            - StripPrefix=0
+
+        - id: fleet-service-summary
+          uri: ${FLEET_SERVICE_URI:http://localhost:8082}
+          predicates:
+            - Path=/fleet/**
+          filters:
+            - StripPrefix=0
+
+        - id: fleet-service-vehicle-documents
+          uri: ${FLEET_SERVICE_URI:http://localhost:8082}
+          predicates:
+            - Path=/vehicles/*/documents/**
+          filters:
+            - StripPrefix=0
+
+        # Trip Service routes (port 8083)
+        - id: trip-service
+          uri: ${TRIP_SERVICE_URI:http://localhost:8083}
+          predicates:
+            - Path=/trips/**
+          filters:
+            - StripPrefix=0
+
+        - id: trip-service-expenses
+          uri: ${TRIP_SERVICE_URI:http://localhost:8083}
+          predicates:
+            - Path=/vehicles/*/expenses
+          filters:
+            - StripPrefix=0
+
+        # Ledger Service routes (port 8084)
+        - id: ledger-service-parties
+          uri: ${LEDGER_SERVICE_URI:http://localhost:8084}
+          predicates:
+            - Path=/parties/**
+          filters:
+            - StripPrefix=0
+
+        - id: ledger-service-reminders
+          uri: ${LEDGER_SERVICE_URI:http://localhost:8084}
+          predicates:
+            - Path=/reminders/**
+          filters:
+            - StripPrefix=0
+
+        # Reporting Service routes (port 8085)
+        - id: reporting-service
+          uri: ${REPORTING_SERVICE_URI:http://localhost:8085}
+          predicates:
+            - Path=/reports/**
+          filters:
+            - StripPrefix=0
+
+  web:
+    cors:
+      allowed-origins: "http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:3000,http://localhost:8081,http://10.0.2.2:8081,capacitor://localhost,file://"
+      allowed-methods: "GET,POST,PUT,DELETE,OPTIONS,PATCH"
+      allowed-headers: "*"
+      allow-credentials: true
+      max-age: 3600
+
+spring.main:
+  web-application-type: reactive
+  pathmatch:
+    matching-strategy: ant_path_matcher

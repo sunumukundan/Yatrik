@@ -1,10 +1,10 @@
 #!/usr/bin/env powershell
 <#
 .SYNOPSIS
-    Starts the Yatrik Identity Service backend on port 8095
+    Starts the Yatrik Identity Service backend on port 8096
 
 .DESCRIPTION
-    This script starts the identity-service Spring Boot application on port 8095.
+    This script starts the identity-service Spring Boot application on port 8096.
     The service provides authentication endpoints including OTP request/verify, signup, login, and token refresh.
 #>
 
@@ -13,7 +13,7 @@ param(
     [switch]$SkipTests = $true
 )
 
-Write-Host "Starting Yatrik Identity Service on port 8095..." -ForegroundColor Green
+Write-Host "Starting Yatrik Identity Service on port 8096..." -ForegroundColor Green
 
 $projectPath = "D:\Github\Yatrik\identity-service"
 Set-Location $projectPath
@@ -32,7 +32,7 @@ if ($LASTEXITCODE -ne 0) {
 Write-Host "Build successful. Starting application..." -ForegroundColor Green
 
 # Start the application
-$env:SERVER_PORT = "8095"
+$env:SERVER_PORT = "8096"
 $env:SPRING_PROFILES_ACTIVE = $Profile
 
 mvn spring-boot:run

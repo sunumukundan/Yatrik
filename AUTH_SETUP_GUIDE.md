@@ -8,7 +8,7 @@
 **Fixed**: Updated `gateway/src/main/resources/application.yml` to route to `http://localhost:8081`.
 
 ### 2. Default OTP Providers Only Log to Console
-**Problem**: Both SMS and Email providers defaulted to `"log"` which only prints OTPs to the console instead of delivering them to users.
+**Problem**: Both WhatsApp and Email providers defaulted to `"log"` which only prints OTPs to the console instead of delivering them to users.
 
 **Fixed**: 
 - Added clear documentation in `application.yml` and `application-docker.yml`
@@ -16,9 +16,9 @@
 - Providers now clearly show how to enable production delivery
 
 ### 3. Phone Number Normalization (Twilio)
-**Problem**: The Twilio SMS sender assumed all numbers were Indian (+91), breaking international numbers.
+**Problem**: The Twilio WhatsApp sender assumed all numbers were Indian (+91), breaking international numbers.
 
-**Fixed**: Enhanced `TwilioSmsSender.e164()` method to:
+**Fixed**: Enhanced `TwilioWhatsAppSender.e164()` method to:
 - Accept numbers with existing country codes (e.g., +1, +44, +91)
 - Detect common country codes automatically
 - Default to +91 only for numbers without country codes
@@ -48,10 +48,10 @@ For local development, the default "log" providers work out of the box:
 
 2. Request OTP (check console for the code):
    ```bash
-   # Phone OTP
+   # WhatsApp OTP
    curl -X POST http://localhost:8080/auth/otp/request \
      -H "Content-Type: application/json" \
-     -d '{"phone": "+919876543210"}'
+     -d '{"whatsapp": "+919876543210"}'
    
    # Email OTP
    curl -X POST http://localhost:8080/auth/otp/request \
@@ -63,7 +63,7 @@ For local development, the default "log" providers work out of the box:
    ```bash
    curl -X POST http://localhost:8080/auth/otp/verify \
      -H "Content-Type: application/json" \
-     -d '{"phone": "+919876543210", "otp": "123456", "name": "John Doe"}'
+     -d '{"whatsapp": "+919876543210", "otp": "123456", "name": "John Doe"}'
    ```
 
 4. Email/Password Login:
@@ -71,7 +71,7 @@ For local development, the default "log" providers work out of the box:
    # First signup
    curl -X POST http://localhost:8080/auth/signup \
      -H "Content-Type: application/json" \
-     -d '{"email": "user@example.com", "password": "securePass123", "phone": "+919876543210"}'
+     -d '{"email": "user@example.com", "password": "securePass123", "whatsapp": "+919876543210"}'
    
    # Then login
    curl -X POST http://localhost:8080/auth/login \
@@ -83,17 +83,19 @@ For local development, the default "log" providers work out of the box:
 
 ## Production Configuration
 
-### SMS (Twilio)
+### WhatsApp (Twilio)
 
 1. Create a Twilio account at https://www.twilio.com
-2. Get your Account SID, Auth Token, and a verified phone number
+2. Get your Account SID, Auth Token, and set up WhatsApp Business API (sandbox or approved template)
 3. Set environment variables:
    ```bash
    export SMS_PROVIDER=twilio
    export TWILIO_ACCOUNT_SID=ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
    export TWILIO_AUTH_TOKEN=your_auth_token
-   export TWILIO_FROM_NUMBER=+15551234567
+   export TWILIO_WHATSAPP_FROM_NUMBER=whatsapp:+14155238886
    ```
+   
+   **Note**: For production, you'll need an approved WhatsApp Business template. The sandbox number `whatsapp:+14155238886` is for testing only.
 
 ### Email (SMTP)
 
@@ -155,8 +157,8 @@ docker-compose up -d
 
 ### Request OTP
 ```json
-// Phone
-{"phone": "+919876543210"}
+// WhatsApp
+{"whatsapp": "+919876543210"}
 
 // Email
 {"email": "user@example.com"}
@@ -165,7 +167,7 @@ docker-compose up -d
 ### Verify OTP
 ```json
 {
-  "phone": "+919876543210",
+  "whatsapp": "+919876543210",
   "otp": "123456",
   "name": "John Doe",
   "organisationName": "John's Fleet"
@@ -179,7 +181,7 @@ docker-compose up -d
 
 ### Signup
 ```json
-{"email": "user@example.com", "password": "securePass123", "phone": "+919876543210"}
+{"email": "user@example.com", "password": "securePass123", "whatsapp": "+919876543210"}
 ```
 
 ### Response (AuthResponse)
@@ -205,8 +207,8 @@ docker-compose up -d
 ### OTP not received
 - Check console logs if using "log" provider
 - Verify Twilio/SMTP credentials if using production providers
-- Check Twilio console for delivery status
-- Verify phone number format (E.164: +[country][number])
+- Check Twilio console for WhatsApp delivery status
+- Verify WhatsApp number format (E.164: +[country][number])
 
 ### Email/Password login fails
 - Ensure user exists (check signup was successful)
@@ -219,6 +221,38 @@ docker-compose up -d
 
 ---
 
+## Cloudflare Turnstile (Bot Protection)
+
+Protect OTP endpoints from automated abuse and billing spikes.
+
+1. Create a Turnstile site at https://dash.cloudflare.com/ → Turnstile
+2. Add your domain (localhost for dev, production domain for prod)
+3. Get Site Key and Secret Key
+4. Configure environment variables:
+
+   ```bash
+   # Identity Service
+   export TURNSTILE_SECRET_KEY=your_turnstile_secret_key
+   
+   # Frontend (Web)
+   export VITE_TURNSTILE_SITE_KEY=your_turnstile_site_key
+   
+   # Frontend (Mobile)
+   export EXPO_PUBLIC_TURNSTILE_SITE_KEY=your_turnstile_site_key
+   ```
+
+5. In development (no secret key configured), Turnstile is disabled automatically.
+6. In production, the Gateway validates the `cf-turnstile-response` header on `/auth/otp/request`.
+
+### How It Works
+
+- **Web**: Inline Turnstile widget renders on the WhatsApp login tab
+- **Mobile**: WebView loads Turnstile challenge, returns token via `postMessage`
+- **Gateway**: Verifies token with Cloudflare before forwarding to Identity Service
+- **Fallback**: Without secret key, verification passes (dev mode)
+
+---
+
 ## Security Notes
 
 - OTPs expire in 5 minutes
@@ -226,3 +260,4 @@ docker-compose up -d
 - Refresh tokens valid for 30 days with rotation
 - Access tokens valid for 30 minutes (configurable)
 - Rate limiting should be added at Gateway level for production
+- Cloudflare Turnstile protects OTP endpoints from bot abuse

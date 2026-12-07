@@ -1,6 +1,7 @@
 package com.fleetapp.fleet.service;
 
 import com.fleetapp.common.security.CurrentUser;
+import com.fleetapp.fleet.domain.Vehicle;
 import com.fleetapp.fleet.domain.VehicleDocument;
 import com.fleetapp.fleet.repository.VehicleDocumentRepository;
 import com.fleetapp.fleet.web.dto.VehicleDocumentCreateDto;
@@ -25,7 +26,7 @@ public class VehicleDocumentService {
 
     @Transactional
     public VehicleDocument create(UUID vehicleId, VehicleDocumentCreateDto dto) {
-        vehicleService.get(vehicleId); // ownership check
+        Vehicle vehicle = vehicleService.get(vehicleId); // ownership check + get vehicle
 
         VehicleDocument doc = new VehicleDocument();
         doc.setOrganisationId(CurrentUser.get().organisationId());
@@ -35,6 +36,8 @@ public class VehicleDocumentService {
         doc.setIssueDate(dto.issueDate());
         doc.setExpiryDate(dto.expiryDate());
         doc.setFileId(dto.fileId());
+        // Inherit fleet assignment from the vehicle
+        doc.setAssignedFleetId(vehicle.getAssignedFleetId());
         return vehicleDocumentRepository.save(doc);
     }
 }

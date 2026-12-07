@@ -1,6 +1,7 @@
 package com.fleetapp.identity.repository;
 
 import com.fleetapp.identity.domain.AppUser;
+import com.fleetapp.identity.domain.UserRole;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
@@ -24,4 +25,13 @@ public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
     List<AppUser> findAllByCreatedBy(UUID createdBy);
 
     long countByCreatedBy(UUID createdBy);
+
+    // User management queries
+    List<AppUser> findByOrganisationIdAndDeletedAtIsNull(UUID organisationId);
+
+    Optional<AppUser> findByIdAndOrganisationIdAndDeletedAtIsNull(UUID id, UUID organisationId);
+
+    long countByOrganisationIdAndRoleAndDeletedAtIsNull(UUID organisationId, UserRole role);
+
+    long countByOrganisationIdAndDeletedAtIsNull(UUID organisationId);
 }

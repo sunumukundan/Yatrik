@@ -1,5 +1,5 @@
 server:
-  port: 8085
+  port: ${PORT_REPORTING_SERVICE:8085}
 
 spring:
   application:
@@ -11,14 +11,35 @@ app:
     secret: ${JWT_SECRET}
 
   fleet:
-    base-url: ${FLEET_URL:http://localhost:8082}
+    base-url: ${FLEET_URL:http://localhost:${PORT_FLEET_SERVICE:8082}}
   trip:
-    base-url: ${TRIP_URL:http://localhost:8083}
+    base-url: ${TRIP_URL:http://localhost:${PORT_TRIP_SERVICE:8083}}
   ledger:
-    base-url: ${LEDGER_URL:http://localhost:8084}
+    base-url: ${LEDGER_URL:http://localhost:${PORT_LEDGER_SERVICE:8084}}
 
 management:
   endpoints:
     web:
       exposure:
-        include: health
+        include: ${MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE:health}
+  endpoint:
+    health:
+      show-details: ${MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS:always}
+  health:
+    diskspace:
+      enabled: ${MANAGEMENT_HEALTH_DISKSPACE_ENABLED:true}
+    db:
+      enabled: ${MANAGEMENT_HEALTH_DB_ENABLED:true}
+
+spring.main:
+  banner-mode: ${SPRING_MAIN_BANNER_MODE:console}
+  web-application-type: ${SPRING_MAIN_WEB_APPLICATION_TYPE:servlet}
+  log-startup-info: ${SPRING_MAIN_LOG_STARTUP_INFO:true}
+
+logging:
+  level:
+    com.fleetapp.reporting: ${LOGGING_LEVEL_COM_FLEETAPP_REPORTING:INFO}
+    org.springframework: ${LOGGING_LEVEL_ORG_SPRINGFRAMEWORK:WARN}
+    org.hibernate: ${LOGGING_LEVEL_ORG_HIBERNATE:WARN}
+  pattern:
+    console: ${LOGGING_PATTERN_CONSOLE:"%d{yyyy-MM-dd HH:mm:ss} - %logger{36} - %msg%n"}

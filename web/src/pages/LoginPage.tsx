@@ -2,13 +2,13 @@
  * The login screen: supports phone OTP, email OTP, and email/password login.
  *
  * Three login methods:
- * - Phone OTP: SMS-based authentication
+ * - Phone OTP: WhatsApp-based authentication
  * - Email OTP: Email-based authentication
  * - Email/Password: Traditional credentials
  *
  * Two details worth knowing:
  *
- * - The OTP is delivered over SMS/email by the configured sender in identity-service (the
+ * - The OTP is delivered over WhatsApp/email by the configured sender in identity-service (the
  *   log-based one while app.sms.provider=log, the Twilio one when it is set to twilio).
  *   For local development the code lands in the backend logs; the screen just asks for
  *   the code and never pretends a real message was on its way.
@@ -19,20 +19,37 @@
  *   for the organisation's name on the verify step.
  */
 
-import { useState } from 'react'
-import { ArrowLeft, Truck, Mail, Phone, Lock, Eye, EyeOff } from 'lucide-react'
+import { useState, useEffect, useRef } from 'react'
+import { ArrowLeft, Truck, Mail, Lock, Eye, EyeOff } from 'lucide-react'
 import { useAuth } from '../auth/AuthContext'
 import { ApiError } from '../lib/api'
 import { Button, Field } from '../components/form'
 import { Link, useNavigate } from 'react-router-dom'
 
+// Turnstile type declaration
+declare global {
+  interface Window {
+    turnstile: {
+      reset: (container: HTMLElement) => void
+      render: (container: HTMLElement, options: {
+        sitekey: string
+        callback: (token: string) => void
+        'expired-callback'?: () => void
+        'error-callback'?: () => void
+        theme?: 'light' | 'dark' | 'auto'
+        size?: 'normal' | 'compact'
+      }) => string
+    }
+  }
+}
+
 export function LoginPage() {
   const { requestOtp, verifyOtp, login } = useAuth()
   const navigate = useNavigate()
 
-  const [method, setMethod] = useState<'phone' | 'email' | 'password'>('phone')
+  const [method, setMethod] = useState<'whatsapp' | 'email' | 'password'>('whatsapp')
   const [step, setStep] = useState<'input' | 'otp'>('input')
-  const [phone, setPhone] = useState('')
+  const [whatsapp, setWhatsapp] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [otp, setOtp] = useState('')
@@ -41,16 +58,41 @@ export function LoginPage() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
+  const [turnstileToken, setTurnstileToken] = useState('')
+  const turnstileRef = useRef<HTMLDivElement>(null)
+  const turnstileWidgetId = useRef<string | null>(null)
+
+  // Load Turnstile script
+  useEffect(() => {
+    const script = document.createElement('script')
+    script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js'
+    script.async = true
+    script.defer = true
+    document.head.appendChild(script)
+    return () => {
+      document.head.removeChild(script)
+    }
+  }, [])
+
+  // Reset Turnstile when method changes
+  const resetTurnstile = () => {
+    if (window.turnstile && turnstileRef.current && turnstileWidgetId.current) {
+      window.turnstile.reset(turnstileRef.current)
+    }
+    setTurnstileToken('')
+  }
 
   async function handleRequestOtp(e: React.FormEvent) {
     e.preventDefault()
     setError('')
 
-    const identifier = method === 'phone' ? phone.trim() : email.trim()
+    const identifier = method === 'whatsapp' ? whatsapp.trim() : email.trim()
 
-    if (method === 'phone') {
-      if (!/^\+?[0-9]{10,15}$/.test(identifier)) {
-        setError('Enter a 10-15 digit phone number.')
+    if (method === 'whatsapp') {
+      // Strip non-digits for validation but allow spaces, dashes, parentheses in input
+      const digitsOnly = identifier.replaceAll(/[^0-9]/g, '')
+      if (!/^[0-9]{10,15}$/.test(digitsOnly)) {
+        setError('Enter a 10-15 digit WhatsApp number.')
         return
       }
     } else {
@@ -60,13 +102,21 @@ export function LoginPage() {
       }
     }
 
+    // Check Turnstile for WhatsApp method
+    if (method === 'whatsapp' && !turnstileToken) {
+      setError('Please complete the security check.')
+      return
+    }
+
     setBusy(true)
     try {
-      await requestOtp(identifier)
+      await requestOtp(identifier, turnstileToken)
       setStep('otp')
     } catch (err) {
       if (err instanceof ApiError) {
-        if (err.status === 429) {
+        if (err.status === 0) {
+          setError('Network request failed. Check your connection and try again.')
+        } else if (err.status === 429) {
           setError('Too many attempts. Please wait before requesting another code.')
         } else if (err.status === 500) {
           setError('Server error. Please try again later.')
@@ -104,7 +154,9 @@ export function LoginPage() {
       navigate('/')
     } catch (err) {
       if (err instanceof ApiError) {
-        if (err.status === 401) {
+        if (err.status === 0) {
+          setError('Network request failed. Check your connection and try again.')
+        } else if (err.status === 401) {
           setError('Invalid email or password.')
         } else if (err.status === 429) {
           setError('Too many attempts. Please wait before trying again.')
@@ -130,7 +182,7 @@ export function LoginPage() {
       return
     }
 
-    const identifier = method === 'email' ? email.trim() : phone.trim()
+    const identifier = method === 'email' ? email.trim() : whatsapp.trim()
 
     setBusy(true)
     try {
@@ -143,7 +195,9 @@ export function LoginPage() {
       navigate('/')
     } catch (err) {
       if (err instanceof ApiError) {
-        if (err.status === 401) {
+        if (err.status === 0) {
+          setError('Network request failed. Check your connection and try again.')
+        } else if (err.status === 401) {
           setError('That code is not right. Check it and try again.')
         } else if (err.status === 429) {
           setError('Too many attempts. Please wait before requesting another code.')
@@ -164,23 +218,23 @@ export function LoginPage() {
       <div className="mb-6 grid grid-cols-3 gap-2" role="tablist" aria-label="Login method">
         <button
           role="tab"
-          aria-selected={method === 'phone'}
-          onClick={() => { setMethod('phone'); setStep('input'); setError(''); setOtp(''); }}
+          aria-selected={method === 'whatsapp'}
+          onClick={() => { setMethod('whatsapp'); setStep('input'); setError(''); setOtp(''); resetTurnstile(); }}
           className={`px-3 py-2 rounded-lg text-sm font-medium transition-all ${
-            method === 'phone'
+            method === 'whatsapp'
               ? 'bg-brand-600 text-white shadow-sm'
               : 'text-ink-600 hover:bg-ink-100'
           }`}
         >
           <div className="flex items-center justify-center gap-2">
-            <Phone className="h-4 w-4" aria-hidden />
-            <span>Phone</span>
+            <span className="text-xl">💬</span>
+            <span>WhatsApp</span>
           </div>
         </button>
         <button
           role="tab"
           aria-selected={method === 'email'}
-          onClick={() => { setMethod('email'); setStep('input'); setError(''); setOtp(''); }}
+          onClick={() => { setMethod('email'); setStep('input'); setError(''); setOtp(''); resetTurnstile(); }}
           className={`px-3 py-2 rounded-lg text-sm font-medium transition-all ${
             method === 'email'
               ? 'bg-brand-600 text-white shadow-sm'
@@ -195,7 +249,7 @@ export function LoginPage() {
         <button
           role="tab"
           aria-selected={method === 'password'}
-          onClick={() => { setMethod('password'); setStep('input'); setError(''); }}
+          onClick={() => { setMethod('password'); setStep('input'); setError(''); resetTurnstile(); }}
           className={`px-3 py-2 rounded-lg text-sm font-medium transition-all ${
             method === 'password'
               ? 'bg-brand-600 text-white shadow-sm'
@@ -211,27 +265,55 @@ export function LoginPage() {
     )
   }
 
-  function renderPhoneInput() {
+  function renderWhatsAppInput() {
+    const siteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY || ''
+
+    // Initialize Turnstile widget when component mounts or siteKey changes
+    useEffect(() => {
+      if (siteKey && window.turnstile && turnstileRef.current) {
+        turnstileWidgetId.current = window.turnstile.render(turnstileRef.current, {
+          sitekey: siteKey,
+          callback: (token: string) => setTurnstileToken(token),
+          'expired-callback': () => setTurnstileToken(''),
+          'error-callback': () => setTurnstileToken(''),
+          theme: 'light',
+          size: 'normal'
+        })
+      }
+      return () => {
+        if (window.turnstile && turnstileRef.current && turnstileWidgetId.current) {
+          window.turnstile.reset(turnstileRef.current)
+        }
+      }
+    }, [siteKey])
+
     return (
       <form onSubmit={handleRequestOtp} className="space-y-4">
-        <Field label="Phone number" htmlFor="phone">
+        <Field label="WhatsApp number" htmlFor="whatsapp">
           <input
-            id="phone"
+            id="whatsapp"
             type="tel"
             inputMode="tel"
             autoComplete="tel"
             autoFocus
             className="input tnum"
             placeholder="9876543210"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
+            value={whatsapp}
+            onChange={(e) => setWhatsapp(e.target.value)}
           />
         </Field>
+
+        {/* Cloudflare Turnstile */}
+        {siteKey && (
+          <div className="flex justify-center">
+            <div ref={turnstileRef} />
+          </div>
+        )}
 
         {error && <ErrorText>{error}</ErrorText>}
 
         <Button type="submit" variant="primary" disabled={busy} fullWidth>
-          {busy ? 'Sending…' : 'Send code'}
+          {busy ? 'Sending…' : 'Send code via WhatsApp'}
         </Button>
       </form>
     )
@@ -323,7 +405,7 @@ export function LoginPage() {
           htmlFor="otp"
           hint={method === 'email'
             ? 'We sent you a 6-digit code over email. It expires in 5 minutes.'
-            : 'We sent you a 6-digit code over SMS. It expires in 5 minutes.'
+            : 'We sent you a 6-digit code over WhatsApp. It expires in 5 minutes.'
           }
         >
           <input
@@ -368,7 +450,7 @@ export function LoginPage() {
               />
             </Field>
             <p className="text-xs text-ink-500">
-              Only needed if this email/phone number is not registered yet.
+              Only needed if this email/WhatsApp number is not registered yet.
             </p>
           </div>
         </details>
@@ -387,7 +469,7 @@ export function LoginPage() {
           className="btn-ghost w-full"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden />
-          Change {method === 'email' ? 'email' : 'number'}
+          Change {method === 'email' ? 'email' : 'WhatsApp number'}
         </button>
       </form>
     )
@@ -410,7 +492,7 @@ export function LoginPage() {
           {renderMethodTabs()}
 
           {step === 'input' ? (
-            method === 'phone' ? renderPhoneInput() :
+            method === 'whatsapp' ? renderWhatsAppInput() :
             method === 'email' ? renderEmailInput() :
             renderPasswordForm()
           ) : (

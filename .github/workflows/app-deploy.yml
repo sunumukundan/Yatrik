@@ -1,0 +1,176 @@
+# GitHub Actions Workflow for Application Deployment
+# Builds Docker images, pushes to ECR, and deploys to ECS
+
+name: Application Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Environment to deploy'
+        required: true
+        type: choice
+        options:
+          - dev
+          - prod
+      services:
+        description: 'Services to deploy (comma-separated, or "all")'
+        required: false
+        default: 'all'
+        type: string
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: ap-south-1
+  ECR_REGISTRY: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.ap-south-1.amazonaws.com
+
+jobs:
+  build-and-push:
+    name: Build & Push ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [identity-service, gateway, fleet-service, trip-service, ledger-service, reporting-service, frontend]
+        include:
+          - service: identity-service
+            context: .
+            dockerfile: identity-service/Dockerfile
+            target: prod
+          - service: gateway
+            context: .
+            dockerfile: gateway/Dockerfile
+            target: prod
+          - service: fleet-service
+            context: .
+            dockerfile: fleet-service/Dockerfile
+            target: prod
+          - service: trip-service
+            context: .
+            dockerfile: trip-service/Dockerfile
+            target: prod
+          - service: ledger-service
+            context: .
+            dockerfile: ledger-service/Dockerfile
+            target: prod
+          - service: reporting-service
+            context: .
+            dockerfile: reporting-service/Dockerfile
+            target: prod
+          - service: frontend
+            context: web
+            dockerfile: Dockerfile
+            target: runtime
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/GitHubActionsDeployRole
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Extract metadata for ${{ matrix.service }}
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.ECR_REGISTRY }}/${{ github.event.inputs.environment }}-yatrik-${{ matrix.service }}
+          tags: |
+            type=ref,event=branch
+            type=sha,prefix=
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and push ${{ matrix.service }}
+        uses: docker/build-push-action@v5
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          target: ${{ matrix.target }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Output image URI
+        run: |
+          echo "image_uri=${{ steps.meta.outputs.tags }}" >> $GITHUB_OUTPUT
+        id: output
+
+    outputs:
+      image_uri: ${{ steps.output.outputs.image_uri }}
+
+  deploy:
+    name: Deploy to ECS
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    environment: ${{ github.event.inputs.environment }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/GitHubActionsDeployRole
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Deploy services
+        run: |
+          SERVICES="${{ github.event.inputs.services }}"
+          if [ "$SERVICES" = "all" ]; then
+            SERVICES="identity-service gateway fleet-service trip-service ledger-service reporting-service frontend"
+          fi
+
+          for SERVICE in $SERVICES; do
+            echo "Deploying $SERVICE..."
+            aws ecs update-service \
+              --cluster ${{ github.event.inputs.environment }}-yatrik-cluster \
+              --service ${{ github.event.inputs.environment }}-yatrik-$SERVICE \
+              --force-new-deployment \
+              --region ${{ env.AWS_REGION }}
+          done
+
+      - name: Wait for deployments
+        run: |
+          SERVICES="${{ github.event.inputs.services }}"
+          if [ "$SERVICES" = "all" ]; then
+            SERVICES="identity-service gateway fleet-service trip-service ledger-service reporting-service frontend"
+          fi
+
+          for SERVICE in $SERVICES; do
+            echo "Waiting for $SERVICE deployment..."
+            aws ecs wait services-stable \
+              --cluster ${{ github.event.inputs.environment }}-yatrik-cluster \
+              --services ${{ github.event.inputs.environment }}-yatrik-$SERVICE \
+              --region ${{ env.AWS_REGION }}
+          done
+
+      - name: Verify health
+        run: |
+          # Get ALB DNS name from Terraform output (or SSM parameter)
+          ALB_DNS=$(aws ssm get-parameter --name /${{ github.event.inputs.environment }}/yatrik/alb-dns --query Parameter.Value --output text --region ${{ env.AWS_REGION }} 2>/dev/null || echo "")
+
+          if [ -n "$ALB_DNS" ]; then
+            echo "Checking health at https://$ALB_DNS/actuator/health"
+            for i in {1..30}; do
+              if curl -sf "https://$ALB_DNS/actuator/health" | grep -q '"status":"UP"'; then
+                echo "Health check passed!"
+                exit 0
+              fi
+              echo "Waiting for health... ($i/30)"
+              sleep 10
+            done
+            echo "Health check failed"
+            exit 1
+          else
+            echo "ALB DNS not found in SSM, skipping health check"
+          fi

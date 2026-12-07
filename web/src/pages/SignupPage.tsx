@@ -10,7 +10,7 @@
 
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Truck, Mail, Phone, User, Building, Eye, EyeOff } from 'lucide-react'
+import { Truck, Mail, User, Building, Eye, EyeOff, MessageSquare } from 'lucide-react'
 import { useAuth } from '../auth/AuthContext'
 import { ApiError } from '../lib/api'
 import { Button, Field } from '../components/form'
@@ -22,7 +22,7 @@ export function SignupPage() {
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [name, setName] = useState('')
-  const [phone, setPhone] = useState('')
+  const [whatsapp, setWhatsapp] = useState('')
   const [organisationName, setOrganisationName] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -55,13 +55,25 @@ export function SignupPage() {
       return
     }
 
+    // Validate WhatsApp format if provided (optional)
+    const trimmedWhatsapp = whatsapp.trim()
+    if (trimmedWhatsapp) {
+      const digitsOnly = trimmedWhatsapp.replaceAll(/[^0-9]/g, '')
+      if (!/^[0-9]{10,15}$/.test(digitsOnly)) {
+        setError('Invalid WhatsApp number format. Use 10-15 digits (e.g., +91 98765 43210).')
+        return
+      }
+    }
+
     setBusy(true)
     try {
-      await signup(trimmedEmail, password, phone.trim())
+      await signup(trimmedEmail, password, whatsapp.trim(), organisationName.trim())
       navigate('/', { replace: true })
     } catch (err) {
       if (err instanceof ApiError) {
-        if (err.status === 409) {
+        if (err.status === 0) {
+          setError('Network request failed. Check your connection and try again.')
+        } else if (err.status === 409) {
           setError('This email is already registered. Please sign in instead.')
         } else if (err.status === 429) {
           setError('Too many attempts. Please wait before trying again.')
@@ -161,19 +173,22 @@ export function SignupPage() {
         </div>
       </Field>
 
-      <Field label="Phone (Optional)" htmlFor="phone">
+      <Field label="WhatsApp (Optional)" htmlFor="whatsapp">
         <div className="relative">
-          <Phone className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-ink-400" />
+          <MessageSquare className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-ink-400" />
           <input
-            id="phone"
+            id="whatsapp"
             type="tel"
             inputMode="tel"
             className="input tnum pl-10"
-            placeholder="+1 234 567 8900"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
+            placeholder="+91 98765 43210"
+            value={whatsapp}
+            onChange={(e) => setWhatsapp(e.target.value)}
           />
         </div>
+        <p className="mt-1 text-xs text-ink-500">
+          Optional. Format: +91 98765 43210 (spaces/dashes allowed)
+        </p>
       </Field>
 
       <Field label="Organization Name" htmlFor="organisationName">

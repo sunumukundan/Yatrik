@@ -1,6 +1,7 @@
 package com.fleetapp.identity.service;
 
 import com.fleetapp.identity.domain.*;
+import com.fleetapp.identity.exception.EmailAlreadyRegisteredException;
 import com.fleetapp.identity.exception.InvalidCredentialsException;
 import com.fleetapp.identity.exception.InvalidRefreshTokenException;
 import com.fleetapp.identity.repository.AppUserRepository;
@@ -121,14 +122,27 @@ public class AuthService {
     }
 
     @Transactional
-    public AuthResponse signup(String email, String password, String phone) {
+    public AuthResponse signup(String email, String password, String phone, String organisationName) {
         if (appUserRepository.existsByEmailAndDeletedAtIsNull(email)) {
-            throw new IllegalStateException("Email already registered");
+            throw new EmailAlreadyRegisteredException();
+        }
+
+        // Validate phone format if provided (optional field)
+        // Strip non-digits for validation but store original format
+        if (phone != null && !phone.isBlank()) {
+            String digitsOnly = phone.replaceAll("[^0-9]", "");
+            if (!digitsOnly.matches("^[0-9]{10,15}$")) {
+                throw new IllegalArgumentException("Invalid phone format");
+            }
         }
 
         // Create organisation first (like OTP flow)
         Organisation org = new Organisation();
-        org.setName(email + "'s Fleet");
+        if (organisationName != null && !organisationName.isBlank()) {
+            org.setName(organisationName);
+        } else {
+            org.setName(email + "'s Fleet");
+        }
         org = organisationRepository.save(org);
 
         UserRole role = UserRole.ADMIN; // Changed from OWNER to ADMIN
@@ -263,7 +277,7 @@ public class AuthService {
         // Set email or phone based on identifier format
         if (identifier.contains("@")) {
             user.setEmail(identifier);
-            user.setPhone(dto.phone() != null ? dto.phone() : "");
+            user.setPhone(dto.whatsapp() != null ? dto.whatsapp() : "");
         } else {
             user.setPhone(identifier);
             // Generate placeholder email for phone-only users (email is NOT NULL in DB)

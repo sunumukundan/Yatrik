@@ -22,22 +22,23 @@ services:
   identity-service:
     build: ./identity-service
     ports:
-      - "8081:8081"
+      - "8096:8096"
     environment:
       IDENTITY_DB_HOST: postgres
       IDENTITY_DB_PORT: 5432
       IDENTITY_DB_NAME: identity_db
       IDENTITY_DB_USER: identity
       IDENTITY_DB_PASSWORD: local_identity_dev
+      PORT_IDENTITY_SERVICE: 8096
     depends_on:
       postgres:
         condition: service_healthy
     command: [
       "sh", "-c",
-      "java -Djava.security.egd=file:/dev/./urandom -Dspring.profiles.active=docker -jar target/identity-service.jar --server.port=8081 && tail -f /dev/null"
+      "java -Djava.security.egd=file:/dev/./urandom -Dspring.profiles.active=docker -jar target/identity-service.jar && tail -f /dev/null"
     ]
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8081/actuator/health"]
+      test: ["CMD", "curl", "-f", "http://localhost:8096/actuator/health"]
       interval: 10s
       timeout: 5s
       retries: 3

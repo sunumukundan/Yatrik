@@ -21,4 +21,13 @@ public interface VehicleRepository extends JpaRepository<Vehicle, UUID> {
     long countByOrganisationIdAndStatusAndDeletedAtIsNull(UUID organisationId, VehicleStatus status);
 
     List<Vehicle> findByOrganisationIdAndStatusAndDeletedAtIsNull(UUID organisationId, VehicleStatus status);
+
+    // Fleet-scoped queries for FLEET_OWNER role
+    List<Vehicle> findByOrganisationIdAndAssignedFleetIdAndDeletedAtIsNull(UUID organisationId, UUID fleetId);
+
+    Optional<Vehicle> findByIdAndOrganisationIdAndAssignedFleetIdAndDeletedAtIsNull(UUID id, UUID organisationId, UUID fleetId);
+
+    long countByOrganisationIdAndAssignedFleetIdAndStatusAndDeletedAtIsNull(UUID organisationId, UUID fleetId, VehicleStatus status);
+
+    List<Vehicle> findByOrganisationIdAndAssignedFleetIdAndStatusAndDeletedAtIsNull(UUID organisationId, UUID fleetId, VehicleStatus status);
 }

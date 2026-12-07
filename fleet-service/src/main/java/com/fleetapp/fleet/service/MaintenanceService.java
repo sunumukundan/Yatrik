@@ -48,8 +48,14 @@ public class MaintenanceService {
     }
 
     public List<MaintenanceRecord> listAll() {
-        return maintenanceRepository.findByOrganisationIdAndDeletedAtIsNullOrderByDueDateAsc(
-                CurrentUser.get().organisationId());
+        CurrentUser user = CurrentUser.get();
+        UUID orgId = user.organisationId();
+
+        if (isFleetOwner(user)) {
+            UUID fleetId = userAssignedFleetId(user);
+            return maintenanceRepository.findByOrganisationIdAndAssignedFleetIdAndDeletedAtIsNullOrderByDueDateAsc(orgId, fleetId);
+        }
+        return maintenanceRepository.findByOrganisationIdAndDeletedAtIsNullOrderByDueDateAsc(orgId);
     }
 
     public MaintenanceRecord get(UUID id) {
@@ -62,7 +68,7 @@ public class MaintenanceService {
 
     @Transactional
     public MaintenanceRecord schedule(UUID vehicleId, MaintenanceCreateDto dto) {
-        vehicleService.get(vehicleId); // ownership check
+        Vehicle vehicle = vehicleService.get(vehicleId); // ownership check + get vehicle
 
         // A schedule with neither a date nor an odometer threshold can never become
         // due, so it would sit in the list forever and never be actionable.
@@ -81,6 +87,8 @@ public class MaintenanceService {
         record.setStatus(ServiceScheduleStatus.PENDING);
         record.setNotes(dto.notes());
         record.setCreatedBy(CurrentUser.get().userId());
+        // Inherit fleet assignment from the vehicle
+        record.setAssignedFleetId(vehicle.getAssignedFleetId());
         return maintenanceRepository.save(record);
     }
 
@@ -126,8 +134,14 @@ public class MaintenanceService {
     }
 
     public List<WorkOrder> listOpenWorkOrders() {
-        return workOrderRepository.findByOrganisationIdAndStatusAndDeletedAtIsNull(
-                CurrentUser.get().organisationId(), WorkOrderStatus.OPEN);
+        CurrentUser user = CurrentUser.get();
+        UUID orgId = user.organisationId();
+
+        if (isFleetOwner(user)) {
+            UUID fleetId = userAssignedFleetId(user);
+            return workOrderRepository.findByOrganisationIdAndAssignedFleetIdAndStatusAndDeletedAtIsNull(orgId, fleetId, WorkOrderStatus.OPEN);
+        }
+        return workOrderRepository.findByOrganisationIdAndStatusAndDeletedAtIsNull(orgId, WorkOrderStatus.OPEN);
     }
 
     /**
@@ -163,6 +177,8 @@ public class MaintenanceService {
         order.setGarageName(dto.garageName());
         order.setNotes(dto.notes());
         order.setCreatedBy(CurrentUser.get().userId());
+        // Inherit fleet assignment from the vehicle
+        order.setAssignedFleetId(vehicle.getAssignedFleetId());
         order = workOrderRepository.save(order);
 
         if (vehicle.getStatus() != VehicleStatus.RETIRED) {
@@ -244,8 +260,16 @@ public class MaintenanceService {
     public List<MaintenanceRecord> dueWithin(int days) {
         LocalDate from = LocalDate.now();
         LocalDate to = from.plusDays(days);
+        CurrentUser user = CurrentUser.get();
+        UUID orgId = user.organisationId();
+
+        if (isFleetOwner(user)) {
+            UUID fleetId = userAssignedFleetId(user);
+            return maintenanceRepository.findByOrganisationIdAndAssignedFleetIdAndStatusAndDueDateBetweenAndDeletedAtIsNull(
+                    orgId, fleetId, ServiceScheduleStatus.PENDING, from, to);
+        }
         return maintenanceRepository.findByOrganisationIdAndStatusAndDueDateBetweenAndDeletedAtIsNull(
-                CurrentUser.get().organisationId(), ServiceScheduleStatus.PENDING, from, to);
+                orgId, ServiceScheduleStatus.PENDING, from, to);
     }
 
     /**
@@ -263,5 +287,33 @@ public class MaintenanceService {
             return null;
         }
         return record.getDueOdometerKm().subtract(last);
+    }
+
+    private boolean isFleetOwner(CurrentUser user) {
+        return "FLEET_OWNER".equals(user.role());
+    }
+
+    private UUID userAssignedFleetId(CurrentUser user) {
+        String fleetClaim = extractFleetClaim();
+        if (fleetClaim != null) {
+            return UUID.fromString(fleetClaim);
+        }
+        throw new IllegalStateException("FLEET_OWNER user has no assigned fleet");
+    }
+
+    private String extractFleetClaim() {
+        String token = CurrentUser.get().token();
+        if (token == null) return null;
+
+        try {
+            String[] parts = token.split("\\.");
+            if (parts.length != 3) return null;
+
+            String payload = new String(java.util.Base64.getUrlDecoder().decode(parts[1]), java.nio.charset.StandardCharsets.UTF_8);
+            var json = new com.fasterxml.jackson.databind.ObjectMapper().readTree(payload);
+            return json.has("fleet") ? json.get("fleet").asText() : null;
+        } catch (Exception e) {
+            return null;
+        }
     }
 }

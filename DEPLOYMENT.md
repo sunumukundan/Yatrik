@@ -240,14 +240,35 @@ Each service uses its own PostgreSQL database with Flyway migrations:
 
 ### Twilio Configuration
 
-For OTP SMS delivery during development (set these in your environment or `.env` file):
+For OTP WhatsApp delivery during development (set these in your environment or `.env` file):
 
 ```bash
 export SMS_PROVIDER="twilio"
 export TWILIO_ACCOUNT_SID="<your-twilio-account-sid>"
 export TWILIO_AUTH_TOKEN="<your-twilio-auth-token>"
-export TWILIO_FROM_NUMBER="+15551234567"
+export TWILIO_WHATSAPP_FROM_NUMBER="whatsapp:+14155238886"
 ```
+
+### Cloudflare Turnstile Configuration
+
+Protect OTP endpoints from bot abuse and billing spikes:
+
+```bash
+# Identity Service (Gateway validates Turnstile token)
+export TURNSTILE_SECRET_KEY="<your-turnstile-secret-key>"
+
+# Frontend (Web)
+export VITE_TURNSTILE_SITE_KEY="<your-turnstile-site-key>"
+
+# Frontend (Mobile)
+export EXPO_PUBLIC_TURNSTILE_SITE_KEY="<your-turnstile-site-key>"
+```
+
+**Setup:**
+1. Create a Turnstile site at https://dash.cloudflare.com/ → Turnstile
+2. Add your domain(s): localhost for dev, production domain for prod
+3. Copy Site Key and Secret Key to environment variables
+4. In development (no `TURNSTILE_SECRET_KEY`), Turnstile verification is skipped automatically
 
 ## Troubleshooting
 

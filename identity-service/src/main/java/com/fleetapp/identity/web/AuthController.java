@@ -1,12 +1,14 @@
 package com.fleetapp.identity.web;
 
 import com.fleetapp.identity.service.AuthService;
+import com.fleetapp.identity.service.TurnstileVerificationService;
 import com.fleetapp.identity.web.dto.AuthResponse;
 import com.fleetapp.identity.web.dto.LoginRequestDto;
 import com.fleetapp.identity.web.dto.OtpRequestDto;
 import com.fleetapp.identity.web.dto.OtpVerifyDto;
 import com.fleetapp.identity.web.dto.RefreshTokenRequestDto;
 import com.fleetapp.identity.web.dto.SignupRequestDto;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -18,6 +20,7 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
 
     private final AuthService authService;
+    private final TurnstileVerificationService turnstileVerificationService;
 
     /**
      * Requests an OTP for a phone number. The response is deliberately empty: it must
@@ -32,12 +35,17 @@ public class AuthController {
     @PostMapping("/signup")
     @ResponseStatus(HttpStatus.CREATED)
     public AuthResponse signup(@Valid @RequestBody SignupRequestDto dto) {
-        return authService.signup(dto.email(), dto.password(), dto.phone());
+        return authService.signup(dto.email(), dto.password(), dto.phone(), dto.organisationName());
     }
 
     @PostMapping("/otp/request")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    public void requestOtp(@Valid @RequestBody OtpRequestDto dto) {
+    public void requestOtp(@Valid @RequestBody OtpRequestDto dto, HttpServletRequest request) {
+        // Verify Turnstile token if provided (required when Turnstile is enabled)
+        String turnstileToken = request.getHeader("cf-turnstile-response");
+        String remoteIp = getClientIp(request);
+        turnstileVerificationService.verify(turnstileToken, remoteIp);
+
         authService.requestOtp(dto.getPreferredIdentifier());
     }
 
@@ -65,5 +73,17 @@ public class AuthController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void logout(@Valid @RequestBody RefreshTokenRequestDto dto) {
         authService.logout(dto.refreshToken());
+    }
+
+    private String getClientIp(HttpServletRequest request) {
+        String xfHeader = request.getHeader("X-Forwarded-For");
+        if (xfHeader != null && !xfHeader.isBlank()) {
+            return xfHeader.split(",")[0].trim();
+        }
+        String xRealIp = request.getHeader("X-Real-IP");
+        if (xRealIp != null && !xRealIp.isBlank()) {
+            return xRealIp;
+        }
+        return request.getRemoteAddr();
     }
 }

@@ -36,13 +36,13 @@ interface AuthState {
   isAuthenticated: boolean
   isLoading: boolean
   /** Sends an OTP to a phone number or email. Always resolves — the API never says whether an identifier is known. */
-  requestOtp: (identifier: string) => Promise<void>
+  requestOtp: (identifier: string, turnstileToken?: string) => Promise<void>
   /** Exchanges the OTP for tokens. Throws ApiError on a wrong code. */
   verifyOtp: (identifier: string, otp: string, name?: string, organisationName?: string) => Promise<void>
   /** Email/password login */
   login: (email: string, password: string) => Promise<void>
   /** Email/password signup */
-  signup: (email: string, password: string, phone: string) => Promise<void>
+  signup: (email: string, password: string, phone: string, organisationName: string) => Promise<void>
   logout: () => Promise<void>
 }
 
@@ -95,14 +95,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return onUnauthorized(() => setSession(null))
   }, [])
 
-  const requestOtp = useCallback(async (identifier: string) => {
+  const requestOtp = useCallback(async (identifier: string, turnstileToken?: string) => {
     const body: Record<string, string> = {}
     if (identifier.includes('@')) {
       body.email = identifier
     } else {
-      body.phone = identifier
+      body.whatsapp = identifier
     }
-    await api.post('/auth/otp/request', body, { anonymous: true })
+    const headers: Record<string, string> = {}
+    if (turnstileToken) {
+      headers['cf-turnstile-response'] = turnstileToken
+    }
+    await api.post('/auth/otp/request', body, { anonymous: true, headers })
   }, [])
 
   const verifyOtp = useCallback(
@@ -112,7 +116,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (identifier.includes('@')) {
         body.email = identifier
       } else {
-        body.phone = identifier
+        body.whatsapp = identifier
       }
       // A new identifier gets a new organisation and an ADMIN account
       if (name) body.name = name
@@ -166,8 +170,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })
   }, [])
 
-  const signup = useCallback(async (email: string, password: string, phone: string) => {
-    const res = await api.post<AuthResponse>('/auth/signup', { email, password, phone }, { anonymous: true })
+  const signup = useCallback(async (email: string, password: string, phone: string, organisationName: string) => {
+    const res = await api.post<AuthResponse>('/auth/signup', { email, password, phone, organisationName }, { anonymous: true })
     tokens.set(res.accessToken, res.refreshToken)
     const claims = decodeJwt(res.accessToken)
     setSession({

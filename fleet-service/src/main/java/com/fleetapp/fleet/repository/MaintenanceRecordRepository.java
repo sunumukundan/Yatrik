@@ -23,4 +23,13 @@ public interface MaintenanceRecordRepository extends JpaRepository<MaintenanceRe
 
     List<MaintenanceRecord> findByOrganisationIdAndStatusAndDeletedAtIsNull(
             UUID organisationId, ServiceScheduleStatus status);
+
+    // Fleet-scoped queries for FLEET_OWNER role
+    List<MaintenanceRecord> findByOrganisationIdAndAssignedFleetIdAndDeletedAtIsNullOrderByDueDateAsc(UUID organisationId, UUID fleetId);
+
+    List<MaintenanceRecord> findByOrganisationIdAndAssignedFleetIdAndStatusAndDeletedAtIsNull(
+            UUID organisationId, UUID fleetId, ServiceScheduleStatus status);
+
+    List<MaintenanceRecord> findByOrganisationIdAndAssignedFleetIdAndStatusAndDueDateBetweenAndDeletedAtIsNull(
+            UUID organisationId, UUID fleetId, ServiceScheduleStatus status, LocalDate from, LocalDate to);
 }
