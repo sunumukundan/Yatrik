@@ -1,0 +1,225 @@
+# Test docker-compose for Yatrik Fleet Platform
+# Runs test targets from multi-stage Dockerfiles
+# Usage: docker-compose -f docker-compose.test.yml up --build --abort-on-container-exit
+#
+# This compose file runs all service tests and exits with appropriate code
+
+version: '3.8'
+
+name: yatrik-test
+
+services:
+  # ============================================================
+  # Databases (PostgreSQL for tests)
+  # ============================================================
+  identity-db:
+    image: postgres:16
+    container_name: yatrik-identity-db-test
+    environment:
+      POSTGRES_DB: identity_db_test
+      POSTGRES_USER: identity
+      POSTGRES_PASSWORD: test_password
+    tmpfs:
+      - /var/lib/postgresql/data  # In-memory for speed
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U identity -d identity_db_test"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - yatrik-test-network
+
+  fleet-db:
+    image: postgres:16
+    container_name: yatrik-fleet-db-test
+    environment:
+      POSTGRES_DB: fleet_db_test
+      POSTGRES_USER: fleet
+      POSTGRES_PASSWORD: test_password
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fleet -d fleet_db_test"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - yatrik-test-network
+
+  trip-db:
+    image: postgres:16
+    container_name: yatrik-trip-db-test
+    environment:
+      POSTGRES_DB: trip_db_test
+      POSTGRES_USER: trip
+      POSTGRES_PASSWORD: test_password
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U trip -d trip_db_test"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - yatrik-test-network
+
+  ledger-db:
+    image: postgres:16
+    container_name: yatrik-ledger-db-test
+    environment:
+      POSTGRES_DB: ledger_db_test
+      POSTGRES_USER: ledger
+      POSTGRES_PASSWORD: test_password
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ledger -d ledger_db_test"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - yatrik-test-network
+
+  # ============================================================
+  # Test Runners (run tests and exit)
+  # ============================================================
+  identity-service-test:
+    build:
+      context: .
+      dockerfile: identity-service/Dockerfile
+      target: test
+    container_name: yatrik-identity-service-test
+    environment:
+      SPRING_PROFILES_ACTIVE: test
+      IDENTITY_DB_HOST: identity-db
+      IDENTITY_DB_PORT: 5432
+      IDENTITY_DB_NAME: identity_db_test
+      IDENTITY_DB_USER: identity
+      IDENTITY_DB_PASSWORD: test_password
+      JPA_HIBERNATE_DDL_AUTO: create-drop
+      FLYWAY_ENABLED: "false"
+      JWT_SECRET: test-secret-key-for-testing-only-32-chars-long
+      SMS_PROVIDER: log
+      EMAIL_PROVIDER: log
+    depends_on:
+      identity-db:
+        condition: service_healthy
+    networks:
+      - yatrik-test-network
+
+  gateway-test:
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+      target: test
+    container_name: yatrik-gateway-test
+    environment:
+      SPRING_PROFILES_ACTIVE: test
+      IDENTITY_SERVICE_URI: http://identity-service-test:8096
+      FLEET_SERVICE_URI: http://fleet-service-test:8082
+      TRIP_SERVICE_URI: http://trip-service-test:8083
+      LEDGER_SERVICE_URI: http://ledger-service-test:8084
+      REPORTING_SERVICE_URI: http://reporting-service-test:8085
+    depends_on:
+      - identity-service-test
+      - fleet-service-test
+      - trip-service-test
+      - ledger-service-test
+      - reporting-service-test
+    networks:
+      - yatrik-test-network
+
+  fleet-service-test:
+    build:
+      context: .
+      dockerfile: fleet-service/Dockerfile
+      target: test
+    container_name: yatrik-fleet-service-test
+    environment:
+      SPRING_PROFILES_ACTIVE: test
+      FLEET_DB_HOST: fleet-db
+      FLEET_DB_PORT: 5432
+      FLEET_DB_NAME: fleet_db_test
+      FLEET_DB_USER: fleet
+      FLEET_DB_PASSWORD: test_password
+      JPA_HIBERNATE_DDL_AUTO: create-drop
+      FLYWAY_ENABLED: "false"
+      JWT_SECRET: test-secret-key-for-testing-only-32-chars-long
+    depends_on:
+      fleet-db:
+        condition: service_healthy
+    networks:
+      - yatrik-test-network
+
+  trip-service-test:
+    build:
+      context: .
+      dockerfile: trip-service/Dockerfile
+      target: test
+    container_name: yatrik-trip-service-test
+    environment:
+      SPRING_PROFILES_ACTIVE: test
+      TRIP_DB_HOST: trip-db
+      TRIP_DB_PORT: 5432
+      TRIP_DB_NAME: trip_db_test
+      TRIP_DB_USER: trip
+      TRIP_DB_PASSWORD: test_password
+      JPA_HIBERNATE_DDL_AUTO: create-drop
+      FLYWAY_ENABLED: "false"
+      JWT_SECRET: test-secret-key-for-testing-only-32-chars-long
+      LEDGER_BASE_URL: http://ledger-service-test:8084
+    depends_on:
+      trip-db:
+        condition: service_healthy
+    networks:
+      - yatrik-test-network
+
+  ledger-service-test:
+    build:
+      context: .
+      dockerfile: ledger-service/Dockerfile
+      target: test
+    container_name: yatrik-ledger-service-test
+    environment:
+      SPRING_PROFILES_ACTIVE: test
+      LEDGER_DB_HOST: ledger-db
+      LEDGER_DB_PORT: 5432
+      LEDGER_DB_NAME: ledger_db_test
+      LEDGER_DB_USER: ledger
+      LEDGER_DB_PASSWORD: test_password
+      JPA_HIBERNATE_DDL_AUTO: create-drop
+      FLYWAY_ENABLED: "false"
+      JWT_SECRET: test-secret-key-for-testing-only-32-chars-long
+    depends_on:
+      ledger-db:
+        condition: service_healthy
+    networks:
+      - yatrik-test-network
+
+  reporting-service-test:
+    build:
+      context: .
+      dockerfile: reporting-service/Dockerfile
+      target: test
+    container_name: yatrik-reporting-service-test
+    environment:
+      SPRING_PROFILES_ACTIVE: test
+      JWT_SECRET: test-secret-key-for-testing-only-32-chars-long
+      FLEET_URL: http://fleet-service-test:8082
+      TRIP_URL: http://trip-service-test:8083
+      LEDGER_URL: http://ledger-service-test:8084
+    depends_on:
+      - identity-service-test
+      - fleet-service-test
+      - trip-service-test
+      - ledger-service-test
+    networks:
+      - yatrik-test-network
+
+# ============================================================
+# Networks
+# ============================================================
+networks:
+  yatrik-test-network:
+    driver: bridge
+    name: yatrik-test-network

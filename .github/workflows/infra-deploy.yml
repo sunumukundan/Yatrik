@@ -1,0 +1,171 @@
+# GitHub Actions Workflow for Infrastructure Deployment
+# Deploys AWS infrastructure using Terraform
+
+name: Infrastructure Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Environment to deploy'
+        required: true
+        type: choice
+        options:
+          - dev
+          - prod
+      action:
+        description: 'Terraform action'
+        required: true
+        type: choice
+        options:
+          - plan
+          - apply
+          - destroy
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  TF_VERSION: "1.7.0"
+  AWS_REGION: "ap-south-1"
+
+jobs:
+  terraform:
+    name: Terraform ${{ github.event.inputs.action }} - ${{ github.event.inputs.environment }}
+    runs-on: ubuntu-latest
+    environment: ${{ github.event.inputs.environment }}
+    defaults:
+      run:
+        working-directory: infra/terraform
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/GitHubActionsTerraformRole
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Initialize Terraform
+        run: |
+          terraform init \
+            -backend-config="environments/${{ github.event.inputs.environment }}/backend.hcl"
+
+      - name: Validate Terraform
+        run: terraform validate
+
+      - name: Format Check
+        run: terraform fmt -check -recursive
+
+      - name: Terraform Plan
+        if: github.event.inputs.action == 'plan'
+        run: |
+          terraform plan \
+            -var-file="environments/${{ github.event.inputs.environment }}/terraform.tfvars" \
+            -var="turnstile_secret_key=${{ secrets.TURNSTILE_SECRET_KEY }}" \
+            -var="twilio_account_sid=${{ secrets.TWILIO_ACCOUNT_SID }}" \
+            -var="twilio_auth_token=${{ secrets.TWILIO_AUTH_TOKEN }}" \
+            -var="twilio_whatsapp_from=${{ secrets.TWILIO_WHATSAPP_FROM }}" \
+            -var="smtp_host=${{ secrets.SMTP_HOST }}" \
+            -var="smtp_port=${{ secrets.SMTP_PORT }}" \
+            -var="smtp_username=${{ secrets.SMTP_USERNAME }}" \
+            -var="smtp_password=${{ secrets.SMTP_PASSWORD }}" \
+            -var="smtp_from=${{ secrets.SMTP_FROM }}" \
+            -var="super_admin_password=${{ secrets.SUPER_ADMIN_PASSWORD }}" \
+            -var="acm_certificate_arn=${{ secrets.ACM_CERTIFICATE_ARN }}" \
+            -var="alarm_email=${{ secrets.ALARM_EMAIL }}" \
+            -var="domain_name=${{ secrets.DOMAIN_NAME }}" \
+            -var="create_hosted_zone=${{ secrets.CREATE_HOSTED_ZONE }}" \
+            -var="create_www_record=${{ secrets.CREATE_WWW_RECORD }}" \
+            -var="create_api_subdomain=${{ secrets.CREATE_API_SUBDOMAIN }}" \
+            -var="cloudflare_api_token=${{ secrets.CLOUDFLARE_API_TOKEN }}" \
+            -var="cloudflare_enable_proxy=${{ secrets.CLOUDFLARE_ENABLE_PROXY }}" \
+            -var="cloudflare_enable_waf=${{ secrets.CLOUDFLARE_ENABLE_WAF }}" \
+            -var="cloudflare_otp_rate_limit=${{ secrets.CLOUDFLARE_OTP_RATE_LIMIT }}" \
+            -var="cloudflare_api_rate_limit=${{ secrets.CLOUDFLARE_API_RATE_LIMIT }}" \
+            -var="cloudflare_enable_bot_management=${{ secrets.CLOUDFLARE_ENABLE_BOT_MANAGEMENT }}" \
+            -out=tfplan
+
+      - name: Upload Plan
+        if: github.event.inputs.action == 'plan'
+        uses: actions/upload-artifact@v4
+        with:
+          name: tfplan-${{ github.event.inputs.environment }}
+          path: infra/terraform/tfplan
+          retention-days: 7
+
+      - name: Terraform Apply
+        if: github.event.inputs.action == 'apply'
+        run: |
+          if [ -f tfplan ]; then
+            terraform apply tfplan
+          else
+            terraform apply \
+              -var-file="environments/${{ github.event.inputs.environment }}/terraform.tfvars" \
+              -var="turnstile_secret_key=${{ secrets.TURNSTILE_SECRET_KEY }}" \
+              -var="twilio_account_sid=${{ secrets.TWILIO_ACCOUNT_SID }}" \
+              -var="twilio_auth_token=${{ secrets.TWILIO_AUTH_TOKEN }}" \
+              -var="twilio_whatsapp_from=${{ secrets.TWILIO_WHATSAPP_FROM }}" \
+              -var="smtp_host=${{ secrets.SMTP_HOST }}" \
+              -var="smtp_port=${{ secrets.SMTP_PORT }}" \
+              -var="smtp_username=${{ secrets.SMTP_USERNAME }}" \
+              -var="smtp_password=${{ secrets.SMTP_PASSWORD }}" \
+              -var="smtp_from=${{ secrets.SMTP_FROM }}" \
+              -var="super_admin_password=${{ secrets.SUPER_ADMIN_PASSWORD }}" \
+              -var="acm_certificate_arn=${{ secrets.ACM_CERTIFICATE_ARN }}" \
+              -var="alarm_email=${{ secrets.ALARM_EMAIL }}" \
+              -var="domain_name=${{ secrets.DOMAIN_NAME }}" \
+              -var="create_hosted_zone=${{ secrets.CREATE_HOSTED_ZONE }}" \
+              -var="create_www_record=${{ secrets.CREATE_WWW_RECORD }}" \
+              -var="create_api_subdomain=${{ secrets.CREATE_API_SUBDOMAIN }}" \
+              -var="cloudflare_api_token=${{ secrets.CLOUDFLARE_API_TOKEN }}" \
+              -var="cloudflare_enable_proxy=${{ secrets.CLOUDFLARE_ENABLE_PROXY }}" \
+              -var="cloudflare_enable_waf=${{ secrets.CLOUDFLARE_ENABLE_WAF }}" \
+              -var="cloudflare_otp_rate_limit=${{ secrets.CLOUDFLARE_OTP_RATE_LIMIT }}" \
+              -var="cloudflare_api_rate_limit=${{ secrets.CLOUDFLARE_API_RATE_LIMIT }}" \
+              -var="cloudflare_enable_bot_management=${{ secrets.CLOUDFLARE_ENABLE_BOT_MANAGEMENT }}" \
+              -auto-approve
+          fi
+
+      - name: Terraform Destroy
+        if: github.event.inputs.action == 'destroy'
+        run: |
+          terraform destroy \
+            -var-file="environments/${{ github.event.inputs.environment }}/terraform.tfvars" \
+            -var="turnstile_secret_key=${{ secrets.TURNSTILE_SECRET_KEY }}" \
+            -var="twilio_account_sid=${{ secrets.TWILIO_ACCOUNT_SID }}" \
+            -var="twilio_auth_token=${{ secrets.TWILIO_AUTH_TOKEN }}" \
+            -var="twilio_whatsapp_from=${{ secrets.TWILIO_WHATSAPP_FROM }}" \
+            -var="smtp_host=${{ secrets.SMTP_HOST }}" \
+            -var="smtp_port=${{ secrets.SMTP_PORT }}" \
+            -var="smtp_username=${{ secrets.SMTP_USERNAME }}" \
+            -var="smtp_password=${{ secrets.SMTP_PASSWORD }}" \
+            -var="smtp_from=${{ secrets.SMTP_FROM }}" \
+            -var="super_admin_password=${{ secrets.SUPER_ADMIN_PASSWORD }}" \
+            -var="acm_certificate_arn=${{ secrets.ACM_CERTIFICATE_ARN }}" \
+            -var="alarm_email=${{ secrets.ALARM_EMAIL }}" \
+            -var="domain_name=${{ secrets.DOMAIN_NAME }}" \
+            -var="create_hosted_zone=${{ secrets.CREATE_HOSTED_ZONE }}" \
+            -var="create_www_record=${{ secrets.CREATE_WWW_RECORD }}" \
+            -var="create_api_subdomain=${{ secrets.CREATE_API_SUBDOMAIN }}" \
+            -var="cloudflare_api_token=${{ secrets.CLOUDFLARE_API_TOKEN }}" \
+            -var="cloudflare_enable_proxy=${{ secrets.CLOUDFLARE_ENABLE_PROXY }}" \
+            -var="cloudflare_enable_waf=${{ secrets.CLOUDFLARE_ENABLE_WAF }}" \
+            -var="cloudflare_otp_rate_limit=${{ secrets.CLOUDFLARE_OTP_RATE_LIMIT }}" \
+            -var="cloudflare_api_rate_limit=${{ secrets.CLOUDFLARE_API_RATE_LIMIT }}" \
+            -var="cloudflare_enable_bot_management=${{ secrets.CLOUDFLARE_ENABLE_BOT_MANAGEMENT }}" \
+            -auto-approve
+
+      - name: Output Results
+        if: github.event.inputs.action == 'apply'
+        run: |
+          echo "## Infrastructure Outputs" >> $GITHUB_STEP_SUMMARY
+          terraform output -json | jq -r 'to_entries[] | "- **\(.key)**: \(.value.value)"' >> $GITHUB_STEP_SUMMARY

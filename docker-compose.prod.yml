@@ -1,0 +1,580 @@
+# Production docker-compose for Yatrik Fleet Platform
+# Usage: docker-compose -f docker-compose.prod.yml --env-file .env.prod up -d
+#
+# Prerequisites:
+# 1. Create .env.prod from the .env.example files in each service directory
+# 2. Fill in all required values (especially JWT_SECRET, database passwords, TWILIO_*, TURNSTILE_SECRET_KEY)
+# 3. Run from project root: docker-compose -f docker-compose.prod.yml --env-file .env.prod up -d
+
+version: '3.8'
+
+name: yatrik-platform
+
+services:
+  # ============================================================
+  # Databases (PostgreSQL)
+  # ============================================================
+  identity-db:
+    image: postgres:16-alpine
+    container_name: yatrik-identity-db
+    environment:
+      POSTGRES_DB: ${IDENTITY_DB_NAME:-identity_db}
+      POSTGRES_USER: ${IDENTITY_DB_USER:-identity}
+      POSTGRES_PASSWORD: ${IDENTITY_DB_PASSWORD}
+    volumes:
+      - identity_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${IDENTITY_DB_USER:-identity} -d ${IDENTITY_DB_NAME:-identity_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+    networks:
+      - yatrik-network
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 256M
+
+  fleet-db:
+    image: postgres:16-alpine
+    container_name: yatrik-fleet-db
+    environment:
+      POSTGRES_DB: ${FLEET_DB_NAME:-fleet_db}
+      POSTGRES_USER: ${FLEET_DB_USER:-fleet}
+      POSTGRES_PASSWORD: ${FLEET_DB_PASSWORD}
+    volumes:
+      - fleet_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${FLEET_DB_USER:-fleet} -d ${FLEET_DB_NAME:-fleet_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+    networks:
+      - yatrik-network
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 256M
+
+  trip-db:
+    image: postgres:16-alpine
+    container_name: yatrik-trip-db
+    environment:
+      POSTGRES_DB: ${TRIP_DB_NAME:-trip_db}
+      POSTGRES_USER: ${TRIP_DB_USER:-trip}
+      POSTGRES_PASSWORD: ${TRIP_DB_PASSWORD}
+    volumes:
+      - trip_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${TRIP_DB_USER:-trip} -d ${TRIP_DB_NAME:-trip_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+    networks:
+      - yatrik-network
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 256M
+
+  ledger-db:
+    image: postgres:16-alpine
+    container_name: yatrik-ledger-db
+    environment:
+      POSTGRES_DB: ${LEDGER_DB_NAME:-ledger_db}
+      POSTGRES_USER: ${LEDGER_DB_USER:-ledger}
+      POSTGRES_PASSWORD: ${LEDGER_DB_PASSWORD}
+    volumes:
+      - ledger_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${LEDGER_DB_USER:-ledger} -d ${LEDGER_DB_NAME:-ledger_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+    networks:
+      - yatrik-network
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 256M
+
+  # ============================================================
+  # Backend Services
+  # ============================================================
+  identity-service:
+    build:
+      context: .
+      dockerfile: identity-service/Dockerfile
+    container_name: yatrik-identity-service
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      PORT_IDENTITY_SERVICE: 8096
+      # Database
+      IDENTITY_DB_HOST: identity-db
+      IDENTITY_DB_PORT: 5432
+      IDENTITY_DB_NAME: ${IDENTITY_DB_NAME:-identity_db}
+      IDENTITY_DB_USER: ${IDENTITY_DB_USER:-identity}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD}
+      IDENTITY_DB_HIKARI_CONNECTION_TIMEOUT: ${IDENTITY_DB_HIKARI_CONNECTION_TIMEOUT:-30000}
+      IDENTITY_DB_HIKARI_MAXIMUM_POOL_SIZE: ${IDENTITY_DB_HIKARI_MAXIMUM_POOL_SIZE:-10}
+      IDENTITY_DB_HIKARI_MINIMUM_IDLE: ${IDENTITY_DB_HIKARI_MINIMUM_IDLE:-5}
+      IDENTITY_DB_HIKARI_MAX_LIFETIME: ${IDENTITY_DB_HIKARI_MAX_LIFETIME:-600000}
+      FLYWAY_ENABLED: ${FLYWAY_ENABLED:-true}
+      FLYWAY_LOCATIONS: ${FLYWAY_LOCATIONS:-classpath:db/migration}
+      FLYWAY_VALIDATE_ON_MIGRATE: ${FLYWAY_VALIDATE_ON_MIGRATE:-true}
+      FLYWAY_BASELINE_VERSION: ${FLYWAY_BASELINE_VERSION:-1}
+      FLYWAY_BASELINE_DESCRIPTION: ${FLYWAY_BASELINE_DESCRIPTION:-Initial Migration}
+      FLYWAY_IGNORE_FAILED_DBS: ${FLYWAY_IGNORE_FAILED_DBS:-true}
+      JPA_HIBERNATE_DDL_AUTO: ${JPA_HIBERNATE_DDL_AUTO:-validate}
+      JPA_SHOW_SQL: ${JPA_SHOW_SQL:-false}
+      JPA_HIBERNATE_FORMAT_SQL: ${JPA_HIBERNATE_FORMAT_SQL:-true}
+      JPA_HIBERNATE_USE_SQL_COMMENTS: ${JPA_HIBERNATE_USE_SQL_COMMENTS:-true}
+      JPA_HIBERNATE_DEFAULT_SCHEMA: ${JPA_HIBERNATE_DEFAULT_SCHEMA:-public}
+      JPA_HIBERNATE_DIALECT: ${JPA_HIBERNATE_DIALECT:-org.hibernate.dialect.PostgreSQLDialect}
+      # JWT
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_ACCESS_TOKEN_MINUTES: ${JWT_ACCESS_TOKEN_MINUTES:-30}
+      # Super Admin
+      SUPER_ADMIN_PASSWORD: ${SUPER_ADMIN_PASSWORD:-admin}
+      SUPER_ADMIN_CREATE_ON_STARTUP: ${SUPER_ADMIN_CREATE_ON_STARTUP:-true}
+      # SMS/WhatsApp (Twilio)
+      SMS_PROVIDER: ${SMS_PROVIDER:-log}
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+      TWILIO_WHATSAPP_FROM_NUMBER: ${TWILIO_WHATSAPP_FROM_NUMBER:-whatsapp:+14155238886}
+      # Email (SMTP)
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-log}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-noreply@yatrik.local}
+      # Turnstile (Bot Protection)
+      TURNSTILE_ENABLED: ${TURNSTILE_ENABLED:-false}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      # Actuator / Management
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: ${MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE:-health,info,metrics,prometheus}
+      MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS: ${MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS:-always}
+      MANAGEMENT_HEALTH_DISKSPACE_ENABLED: ${MANAGEMENT_HEALTH_DISKSPACE_ENABLED:-true}
+      MANAGEMENT_HEALTH_DB_ENABLED: ${MANAGEMENT_HEALTH_DB_ENABLED:-true}
+      MANAGEMENT_HEALTH_REDIS_ENABLED: ${MANAGEMENT_HEALTH_REDIS_ENABLED:-false}
+      MANAGEMENT_METRICS_EXPORT_PROMETHEUS_ENABLED: ${MANAGEMENT_METRICS_EXPORT_PROMETHEUS_ENABLED:-true}
+      MANAGEMENT_METRICS_DISTRIBUTION_PERCENTILES_HISTOGRAM_HTTP_SERVER_REQUESTS: ${MANAGEMENT_METRICS_DISTRIBUTION_PERCENTILES_HISTOGRAM_HTTP_SERVER_REQUESTS:-true}
+      # Spring Main
+      SPRING_MAIN_BANNER_MODE: ${SPRING_MAIN_BANNER_MODE:-console}
+      SPRING_MAIN_WEB_APPLICATION_TYPE: ${SPRING_MAIN_WEB_APPLICATION_TYPE:-servlet}
+      SPRING_MAIN_LOG_STARTUP_INFO: ${SPRING_MAIN_LOG_STARTUP_INFO:-true}
+      # Logging
+      LOGGING_LEVEL_COM_FLEETAPP_IDENTITY: ${LOGGING_LEVEL_COM_FLEETAPP_IDENTITY:-INFO}
+      LOGGING_LEVEL_ORG_SPRINGFRAMEWORK: ${LOGGING_LEVEL_ORG_SPRINGFRAMEWORK:-WARN}
+      LOGGING_LEVEL_ORG_HIBERNATE: ${LOGGING_LEVEL_ORG_HIBERNATE:-WARN}
+      LOGGING_PATTERN_CONSOLE: ${LOGGING_PATTERN_CONSOLE:-"%d{yyyy-MM-dd HH:mm:ss} - %logger{36} - %msg%n"}
+    ports:
+      - "8096:8096"
+    depends_on:
+      identity-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8096/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
+    networks:
+      - yatrik-network
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+        reservations:
+          memory: 512M
+
+  gateway:
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+    container_name: yatrik-gateway
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      PORT_GATEWAY: 8080
+      PORT_IDENTITY_SERVICE: 8096
+      PORT_FLEET_SERVICE: 8082
+      PORT_TRIP_SERVICE: 8083
+      PORT_LEDGER_SERVICE: 8084
+      PORT_REPORTING_SERVICE: 8085
+      # Gateway routes to backend services via Docker DNS
+      IDENTITY_SERVICE_URI: http://identity-service:8096
+      FLEET_SERVICE_URI: http://fleet-service:8082
+      TRIP_SERVICE_URI: http://trip-service:8083
+      LEDGER_SERVICE_URI: http://ledger-service:8084
+      REPORTING_SERVICE_URI: http://reporting-service:8085
+      # Turnstile (Bot Protection for /auth/otp/request)
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      # CORS
+      SPRING_WEB_CORS_ALLOWED_ORIGINS: ${SPRING_WEB_CORS_ALLOWED_ORIGINS:-"http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:3000,http://localhost:8081,http://10.0.2.2:8080,http://10.0.2.2:8081,capacitor://localhost,file://"}
+      SPRING_WEB_CORS_ALLOWED_METHODS: ${SPRING_WEB_CORS_ALLOWED_METHODS:-"GET,POST,PUT,DELETE,OPTIONS,PATCH"}
+      SPRING_WEB_CORS_ALLOWED_HEADERS: ${SPRING_WEB_CORS_ALLOWED_HEADERS:-"*"}
+      SPRING_WEB_CORS_ALLOW_CREDENTIALS: ${SPRING_WEB_CORS_ALLOW_CREDENTIALS:-true}
+      SPRING_WEB_CORS_MAX_AGE: ${SPRING_WEB_CORS_MAX_AGE:-3600}
+      # Spring Cloud Gateway
+      SPRING_CLOUD_GATEWAY_ROUTES_DEFINITION_CACHE_SIZE: ${SPRING_CLOUD_GATEWAY_ROUTES_DEFINITION_CACHE_SIZE:-1000}
+      # Actuator / Management
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: ${MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE:-health,info,metrics,prometheus}
+      MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS: ${MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS:-always}
+      MANAGEMENT_METRICS_EXPORT_PROMETHEUS_ENABLED: ${MANAGEMENT_METRICS_EXPORT_PROMETHEUS_ENABLED:-true}
+      # Spring Main
+      SPRING_MAIN_WEB_APPLICATION_TYPE: ${SPRING_MAIN_WEB_APPLICATION_TYPE:-reactive}
+      SPRING_MAIN_PATHMATCH_MATCHING_STRATEGY: ${SPRING_MAIN_PATHMATCH_MATCHING_STRATEGY:-ant_path_matcher}
+    ports:
+      - "8080:8080"
+    depends_on:
+      identity-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
+    networks:
+      - yatrik-network
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 256M
+
+  fleet-service:
+    build:
+      context: .
+      dockerfile: fleet-service/Dockerfile
+    container_name: yatrik-fleet-service
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      PORT_FLEET_SERVICE: 8082
+      # Database
+      FLEET_DB_HOST: fleet-db
+      FLEET_DB_PORT: 5432
+      FLEET_DB_NAME: ${FLEET_DB_NAME:-fleet_db}
+      FLEET_DB_USER: ${FLEET_DB_USER:-fleet}
+      FLEET_DB_PASSWORD: ${FLEET_DB_PASSWORD}
+      FLEET_DB_URL_OPTIONS: ${FLEET_DB_URL_OPTIONS:-"options=-c%20timezone=Asia/Kolkata&stringtype=unspecified"}
+      FLEET_DB_HIKARI_CONNECTION_TIMEOUT: ${FLEET_DB_HIKARI_CONNECTION_TIMEOUT:-30000}
+      FLEET_DB_HIKARI_MAXIMUM_POOL_SIZE: ${FLEET_DB_HIKARI_MAXIMUM_POOL_SIZE:-10}
+      FLEET_DB_HIKARI_MINIMUM_IDLE: ${FLEET_DB_HIKARI_MINIMUM_IDLE:-5}
+      FLEET_DB_HIKARI_MAX_LIFETIME: ${FLEET_DB_HIKARI_MAX_LIFETIME:-600000}
+      FLYWAY_ENABLED: ${FLYWAY_ENABLED:-true}
+      FLYWAY_LOCATIONS: ${FLYWAY_LOCATIONS:-classpath:db/migration}
+      FLYWAY_VALIDATE_ON_MIGRATE: ${FLYWAY_VALIDATE_ON_MIGRATE:-true}
+      FLYWAY_BASELINE_VERSION: ${FLYWAY_BASELINE_VERSION:-1}
+      FLYWAY_BASELINE_DESCRIPTION: ${FLYWAY_BASELINE_DESCRIPTION:-Initial Migration}
+      FLYWAY_IGNORE_FAILED_DBS: ${FLYWAY_IGNORE_FAILED_DBS:-true}
+      JPA_HIBERNATE_DDL_AUTO: ${JPA_HIBERNATE_DDL_AUTO:-validate}
+      JPA_SHOW_SQL: ${JPA_SHOW_SQL:-false}
+      JPA_HIBERNATE_FORMAT_SQL: ${JPA_HIBERNATE_FORMAT_SQL:-true}
+      JPA_HIBERNATE_USE_SQL_COMMENTS: ${JPA_HIBERNATE_USE_SQL_COMMENTS:-true}
+      JPA_HIBERNATE_DEFAULT_SCHEMA: ${JPA_HIBERNATE_DEFAULT_SCHEMA:-public}
+      JPA_HIBERNATE_DIALECT: ${JPA_HIBERNATE_DIALECT:-org.hibernate.dialect.PostgreSQLDialect}
+      # JWT
+      JWT_SECRET: ${JWT_SECRET}
+      # Actuator / Management
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: ${MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE:-health}
+      MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS: ${MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS:-always}
+      MANAGEMENT_HEALTH_DISKSPACE_ENABLED: ${MANAGEMENT_HEALTH_DISKSPACE_ENABLED:-true}
+      MANAGEMENT_HEALTH_DB_ENABLED: ${MANAGEMENT_HEALTH_DB_ENABLED:-true}
+      # Spring Main
+      SPRING_MAIN_BANNER_MODE: ${SPRING_MAIN_BANNER_MODE:-console}
+      SPRING_MAIN_WEB_APPLICATION_TYPE: ${SPRING_MAIN_WEB_APPLICATION_TYPE:-servlet}
+      SPRING_MAIN_LOG_STARTUP_INFO: ${SPRING_MAIN_LOG_STARTUP_INFO:-true}
+      # Logging
+      LOGGING_LEVEL_COM_FLEETAPP_FLEET: ${LOGGING_LEVEL_COM_FLEETAPP_FLEET:-INFO}
+      LOGGING_LEVEL_ORG_SPRINGFRAMEWORK: ${LOGGING_LEVEL_ORG_SPRINGFRAMEWORK:-WARN}
+      LOGGING_LEVEL_ORG_HIBERNATE: ${LOGGING_LEVEL_ORG_HIBERNATE:-WARN}
+      LOGGING_PATTERN_CONSOLE: ${LOGGING_PATTERN_CONSOLE:-"%d{yyyy-MM-dd HH:mm:ss} - %logger{36} - %msg%n"}
+    ports:
+      - "8082:8082"
+    depends_on:
+      fleet-db:
+        condition: service_healthy
+      identity-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8082/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
+    networks:
+      - yatrik-network
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+        reservations:
+          memory: 512M
+
+  trip-service:
+    build:
+      context: .
+      dockerfile: trip-service/Dockerfile
+    container_name: yatrik-trip-service
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      PORT_TRIP_SERVICE: 8083
+      # Database
+      TRIP_DB_HOST: trip-db
+      TRIP_DB_PORT: 5432
+      TRIP_DB_NAME: ${TRIP_DB_NAME:-trip_db}
+      TRIP_DB_USER: ${TRIP_DB_USER:-trip}
+      TRIP_DB_PASSWORD: ${TRIP_DB_PASSWORD}
+      TRIP_DB_URL_OPTIONS: ${TRIP_DB_URL_OPTIONS:-"options=-c%20timezone=Asia/Kolkata&stringtype=unspecified"}
+      TRIP_DB_HIKARI_CONNECTION_TIMEOUT: ${TRIP_DB_HIKARI_CONNECTION_TIMEOUT:-30000}
+      TRIP_DB_HIKARI_MAXIMUM_POOL_SIZE: ${TRIP_DB_HIKARI_MAXIMUM_POOL_SIZE:-10}
+      TRIP_DB_HIKARI_MINIMUM_IDLE: ${TRIP_DB_HIKARI_MINIMUM_IDLE:-5}
+      TRIP_DB_HIKARI_MAX_LIFETIME: ${TRIP_DB_HIKARI_MAX_LIFETIME:-600000}
+      FLYWAY_ENABLED: ${FLYWAY_ENABLED:-true}
+      FLYWAY_LOCATIONS: ${FLYWAY_LOCATIONS:-classpath:db/migration}
+      FLYWAY_VALIDATE_ON_MIGRATE: ${FLYWAY_VALIDATE_ON_MIGRATE:-true}
+      FLYWAY_BASELINE_VERSION: ${FLYWAY_BASELINE_VERSION:-1}
+      FLYWAY_BASELINE_DESCRIPTION: ${FLYWAY_BASELINE_DESCRIPTION:-Initial Migration}
+      FLYWAY_IGNORE_FAILED_DBS: ${FLYWAY_IGNORE_FAILED_DBS:-true}
+      JPA_HIBERNATE_DDL_AUTO: ${JPA_HIBERNATE_DDL_AUTO:-validate}
+      JPA_SHOW_SQL: ${JPA_SHOW_SQL:-false}
+      JPA_HIBERNATE_FORMAT_SQL: ${JPA_HIBERNATE_FORMAT_SQL:-true}
+      JPA_HIBERNATE_USE_SQL_COMMENTS: ${JPA_HIBERNATE_USE_SQL_COMMENTS:-true}
+      JPA_HIBERNATE_DEFAULT_SCHEMA: ${JPA_HIBERNATE_DEFAULT_SCHEMA:-public}
+      JPA_HIBERNATE_DIALECT: ${JPA_HIBERNATE_DIALECT:-org.hibernate.dialect.PostgreSQLDialect}
+      # JWT
+      JWT_SECRET: ${JWT_SECRET}
+      # Ledger Integration
+      LEDGER_BASE_URL: http://ledger-service:8084
+      # Actuator / Management
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: ${MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE:-health}
+      MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS: ${MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS:-always}
+      MANAGEMENT_HEALTH_DISKSPACE_ENABLED: ${MANAGEMENT_HEALTH_DISKSPACE_ENABLED:-true}
+      MANAGEMENT_HEALTH_DB_ENABLED: ${MANAGEMENT_HEALTH_DB_ENABLED:-true}
+      # Spring Main
+      SPRING_MAIN_BANNER_MODE: ${SPRING_MAIN_BANNER_MODE:-console}
+      SPRING_MAIN_WEB_APPLICATION_TYPE: ${SPRING_MAIN_WEB_APPLICATION_TYPE:-servlet}
+      SPRING_MAIN_LOG_STARTUP_INFO: ${SPRING_MAIN_LOG_STARTUP_INFO:-true}
+      # Logging
+      LOGGING_LEVEL_COM_FLEETAPP_TRIP: ${LOGGING_LEVEL_COM_FLEETAPP_TRIP:-INFO}
+      LOGGING_LEVEL_ORG_SPRINGFRAMEWORK: ${LOGGING_LEVEL_ORG_SPRINGFRAMEWORK:-WARN}
+      LOGGING_LEVEL_ORG_HIBERNATE: ${LOGGING_LEVEL_ORG_HIBERNATE:-WARN}
+      LOGGING_PATTERN_CONSOLE: ${LOGGING_PATTERN_CONSOLE:-"%d{yyyy-MM-dd HH:mm:ss} - %logger{36} - %msg%n"}
+    ports:
+      - "8083:8083"
+    depends_on:
+      trip-db:
+        condition: service_healthy
+      identity-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8083/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
+    networks:
+      - yatrik-network
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+        reservations:
+          memory: 512M
+
+  ledger-service:
+    build:
+      context: .
+      dockerfile: ledger-service/Dockerfile
+    container_name: yatrik-ledger-service
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      PORT_LEDGER_SERVICE: 8084
+      # Database
+      LEDGER_DB_HOST: ledger-db
+      LEDGER_DB_PORT: 5432
+      LEDGER_DB_NAME: ${LEDGER_DB_NAME:-ledger_db}
+      LEDGER_DB_USER: ${LEDGER_DB_USER:-ledger}
+      LEDGER_DB_PASSWORD: ${LEDGER_DB_PASSWORD}
+      LEDGER_DB_URL_OPTIONS: ${LEDGER_DB_URL_OPTIONS:-"options=-c%20timezone=Asia/Kolkata&stringtype=unspecified"}
+      LEDGER_DB_HIKARI_CONNECTION_TIMEOUT: ${LEDGER_DB_HIKARI_CONNECTION_TIMEOUT:-30000}
+      LEDGER_DB_HIKARI_MAXIMUM_POOL_SIZE: ${LEDGER_DB_HIKARI_MAXIMUM_POOL_SIZE:-10}
+      LEDGER_DB_HIKARI_MINIMUM_IDLE: ${LEDGER_DB_HIKARI_MINIMUM_IDLE:-5}
+      LEDGER_DB_HIKARI_MAX_LIFETIME: ${LEDGER_DB_HIKARI_MAX_LIFETIME:-600000}
+      FLYWAY_ENABLED: ${FLYWAY_ENABLED:-true}
+      FLYWAY_LOCATIONS: ${FLYWAY_LOCATIONS:-classpath:db/migration}
+      FLYWAY_VALIDATE_ON_MIGRATE: ${FLYWAY_VALIDATE_ON_MIGRATE:-true}
+      FLYWAY_BASELINE_VERSION: ${FLYWAY_BASELINE_VERSION:-1}
+      FLYWAY_BASELINE_DESCRIPTION: ${FLYWAY_BASELINE_DESCRIPTION:-Initial Migration}
+      FLYWAY_IGNORE_FAILED_DBS: ${FLYWAY_IGNORE_FAILED_DBS:-true}
+      JPA_HIBERNATE_DDL_AUTO: ${JPA_HIBERNATE_DDL_AUTO:-validate}
+      JPA_SHOW_SQL: ${JPA_SHOW_SQL:-false}
+      JPA_HIBERNATE_FORMAT_SQL: ${JPA_HIBERNATE_FORMAT_SQL:-true}
+      JPA_HIBERNATE_USE_SQL_COMMENTS: ${JPA_HIBERNATE_USE_SQL_COMMENTS:-true}
+      JPA_HIBERNATE_DEFAULT_SCHEMA: ${JPA_HIBERNATE_DEFAULT_SCHEMA:-public}
+      JPA_HIBERNATE_DIALECT: ${JPA_HIBERNATE_DIALECT:-org.hibernate.dialect.PostgreSQLDialect}
+      # JWT
+      JWT_SECRET: ${JWT_SECRET}
+      # Actuator / Management
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: ${MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE:-health}
+      MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS: ${MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS:-always}
+      MANAGEMENT_HEALTH_DISKSPACE_ENABLED: ${MANAGEMENT_HEALTH_DISKSPACE_ENABLED:-true}
+      MANAGEMENT_HEALTH_DB_ENABLED: ${MANAGEMENT_HEALTH_DB_ENABLED:-true}
+      # Spring Main
+      SPRING_MAIN_BANNER_MODE: ${SPRING_MAIN_BANNER_MODE:-console}
+      SPRING_MAIN_WEB_APPLICATION_TYPE: ${SPRING_MAIN_WEB_APPLICATION_TYPE:-servlet}
+      SPRING_MAIN_LOG_STARTUP_INFO: ${SPRING_MAIN_LOG_STARTUP_INFO:-true}
+      # Logging
+      LOGGING_LEVEL_COM_FLEETAPP_LEDGER: ${LOGGING_LEVEL_COM_FLEETAPP_LEDGER:-INFO}
+      LOGGING_LEVEL_ORG_SPRINGFRAMEWORK: ${LOGGING_LEVEL_ORG_SPRINGFRAMEWORK:-WARN}
+      LOGGING_LEVEL_ORG_HIBERNATE: ${LOGGING_LEVEL_ORG_HIBERNATE:-WARN}
+      LOGGING_PATTERN_CONSOLE: ${LOGGING_PATTERN_CONSOLE:-"%d{yyyy-MM-dd HH:mm:ss} - %logger{36} - %msg%n"}
+    ports:
+      - "8084:8084"
+    depends_on:
+      ledger-db:
+        condition: service_healthy
+      identity-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8084/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
+    networks:
+      - yatrik-network
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+        reservations:
+          memory: 512M
+
+  reporting-service:
+    build:
+      context: .
+      dockerfile: reporting-service/Dockerfile
+    container_name: yatrik-reporting-service
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      PORT_REPORTING_SERVICE: 8085
+      # JWT
+      JWT_SECRET: ${JWT_SECRET}
+      # Backend Service URIs (for cross-service calls)
+      FLEET_URL: http://fleet-service:8082
+      TRIP_URL: http://trip-service:8083
+      LEDGER_URL: http://ledger-service:8084
+      # Actuator / Management
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: ${MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE:-health}
+      MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS: ${MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS:-always}
+      MANAGEMENT_HEALTH_DISKSPACE_ENABLED: ${MANAGEMENT_HEALTH_DISKSPACE_ENABLED:-true}
+      MANAGEMENT_HEALTH_DB_ENABLED: ${MANAGEMENT_HEALTH_DB_ENABLED:-true}
+      # Spring Main
+      SPRING_MAIN_BANNER_MODE: ${SPRING_MAIN_BANNER_MODE:-console}
+      SPRING_MAIN_WEB_APPLICATION_TYPE: ${SPRING_MAIN_WEB_APPLICATION_TYPE:-servlet}
+      SPRING_MAIN_LOG_STARTUP_INFO: ${SPRING_MAIN_LOG_STARTUP_INFO:-true}
+      # Logging
+      LOGGING_LEVEL_COM_FLEETAPP_REPORTING: ${LOGGING_LEVEL_COM_FLEETAPP_REPORTING:-INFO}
+      LOGGING_LEVEL_ORG_SPRINGFRAMEWORK: ${LOGGING_LEVEL_ORG_SPRINGFRAMEWORK:-WARN}
+      LOGGING_LEVEL_ORG_HIBERNATE: ${LOGGING_LEVEL_ORG_HIBERNATE:-WARN}
+      LOGGING_PATTERN_CONSOLE: ${LOGGING_PATTERN_CONSOLE:-"%d{yyyy-MM-dd HH:mm:ss} - %logger{36} - %msg%n"}
+    ports:
+      - "8085:8085"
+    depends_on:
+      identity-service:
+        condition: service_healthy
+      fleet-service:
+        condition: service_healthy
+      trip-service:
+        condition: service_healthy
+      ledger-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8085/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
+    networks:
+      - yatrik-network
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+        reservations:
+          memory: 512M
+
+  # ============================================================
+  # Frontend
+  # ============================================================
+  frontend:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+    container_name: yatrik-frontend
+    environment:
+      VITE_API_BASE_URL: ""  # Same origin via nginx proxy
+    ports:
+      - "80:8080"
+    depends_on:
+      gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - yatrik-network
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+        reservations:
+          memory: 128M
+
+# ============================================================
+# Networks and Volumes
+# ============================================================
+networks:
+  yatrik-network:
+    driver: bridge
+    name: yatrik-network
+
+volumes:
+  identity_data:
+    name: yatrik-identity-data
+  fleet_data:
+    name: yatrik-fleet-data
+  trip_data:
+    name: yatrik-trip-data
+  ledger_data:
+    name: yatrik-ledger-data
