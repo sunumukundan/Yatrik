@@ -3,5 +3,8 @@
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.3",
     "jest": "^30.5.2"
+  },
+  "scripts": {
+    "build": "cd web && npm run build"
   }
 }
