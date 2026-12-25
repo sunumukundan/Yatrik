@@ -2,7 +2,7 @@
   "compilerOptions": {
     "target": "ES2022",
     "useDefineForClassFields": true,
-    "lib": ["ES2022", "dom", "dom.iterable"],
+    "lib": ["ES2022", "dom", "dom.iterable", "esnext"],
     "module": "ESNext",
     "skipLibCheck": true,
     "moduleResolution": "bundler",
