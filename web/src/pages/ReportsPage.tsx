@@ -323,7 +323,7 @@ function TripChart({
               <XAxis
                 dataKey="route"
                 {...axisProps}
-                tickFormatter={(v: string) => v.split(' · ')[0]}
+                tickFormatter={(value: any) => value.split(' · ')[0]}
                 interval="preserveStartEnd"
               />
               <YAxis {...axisProps} tickFormatter={(v: number) => compactRupees(v)} width={64} />
