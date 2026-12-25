@@ -487,7 +487,7 @@ function ReceivablesChart({
               />
               <Tooltip
                 contentStyle={tooltipStyle}
-                formatter={(value: number) => [`₹${groupIndian(value)}`, 'Outstanding']}
+                formatter={(value: number, _name: string, _item: any, _index: number, _payload: any) => [`₹${groupIndian(value)}`, 'Outstanding']}
               />
               <Bar dataKey="amount" radius={[0, 4, 4, 0]} maxBarSize={MAX_BAR_SIZE}>
                 {rows.map((r) => (
