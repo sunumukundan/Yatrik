@@ -5,6 +5,9 @@
 .env.production
 .env.staging
 !.env.example
+# Frontend production defaults are committed on purpose — public values
+# only (see web/.env.production); real values come from Amplify env vars.
+!web/.env.production
 *.pem
 *.key
 *.crt
