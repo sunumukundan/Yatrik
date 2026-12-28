@@ -26,11 +26,12 @@ import { ApiError } from '../lib/api'
 import { Button, Field } from '../components/form'
 import { Link, useNavigate } from 'react-router-dom'
 
-// Turnstile type declaration
+// Turnstile type declaration — present on window only after the script loads.
 declare global {
   interface Window {
-    turnstile: {
-      reset: (container: HTMLElement) => void
+    turnstile?: {
+      reset: (container: string | HTMLElement) => void
+      remove: (container: string | HTMLElement) => void
       render: (container: HTMLElement, options: {
         sitekey: string
         callback: (token: string) => void
@@ -42,6 +43,10 @@ declare global {
     }
   }
 }
+
+// Build-time constant: set VITE_TURNSTILE_SITE_KEY in the Amplify console.
+// Empty in dev (widget skipped; the gateway skips validation without its secret).
+const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY || ''
 
 export function LoginPage() {
   const { requestOtp, verifyOtp, login } = useAuth()
@@ -59,20 +64,51 @@ export function LoginPage() {
   const [busy, setBusy] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const [turnstileToken, setTurnstileToken] = useState('')
+  const [turnstileReady, setTurnstileReady] = useState(false)
   const turnstileRef = useRef<HTMLDivElement>(null)
   const turnstileWidgetId = useRef<string | null>(null)
 
-  // Load Turnstile script
+  // Load the Turnstile script and flag readiness. The widget can only be
+  // rendered after BOTH the script has loaded and the WhatsApp input step
+  // is on screen — so the render effect below depends on both.
   useEffect(() => {
+    if (window.turnstile) {
+      setTurnstileReady(true)
+      return
+    }
     const script = document.createElement('script')
     script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js'
     script.async = true
-    script.defer = true
+    script.onload = () => setTurnstileReady(true)
     document.head.appendChild(script)
     return () => {
       document.head.removeChild(script)
     }
   }, [])
+
+  // Render the widget once, when it is needed and the script is ready.
+  const showTurnstile =
+    method === 'whatsapp' && step === 'input' && TURNSTILE_SITE_KEY !== ''
+
+  useEffect(() => {
+    if (!showTurnstile || !turnstileReady || !turnstileRef.current) return
+    if (turnstileWidgetId.current) return
+    turnstileWidgetId.current = window.turnstile!.render(turnstileRef.current, {
+      sitekey: TURNSTILE_SITE_KEY,
+      callback: (token: string) => setTurnstileToken(token),
+      'expired-callback': () => setTurnstileToken(''),
+      'error-callback': () => setTurnstileToken(''),
+      theme: 'light',
+      size: 'normal',
+    })
+    return () => {
+      if (window.turnstile && turnstileWidgetId.current) {
+        window.turnstile.remove(turnstileWidgetId.current)
+        turnstileWidgetId.current = null
+        setTurnstileToken('')
+      }
+    }
+  }, [showTurnstile, turnstileReady])
 
   // Reset Turnstile when method changes
   const resetTurnstile = () => {
@@ -266,27 +302,6 @@ export function LoginPage() {
   }
 
   function renderWhatsAppInput() {
-    const siteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY || ''
-
-    // Initialize Turnstile widget when component mounts or siteKey changes
-    useEffect(() => {
-      if (siteKey && window.turnstile && turnstileRef.current) {
-        turnstileWidgetId.current = window.turnstile.render(turnstileRef.current, {
-          sitekey: siteKey,
-          callback: (token: string) => setTurnstileToken(token),
-          'expired-callback': () => setTurnstileToken(''),
-          'error-callback': () => setTurnstileToken(''),
-          theme: 'light',
-          size: 'normal'
-        })
-      }
-      return () => {
-        if (window.turnstile && turnstileRef.current && turnstileWidgetId.current) {
-          window.turnstile.reset(turnstileRef.current)
-        }
-      }
-    }, [siteKey])
-
     return (
       <form onSubmit={handleRequestOtp} className="space-y-4">
         <Field label="WhatsApp number" htmlFor="whatsapp">
@@ -304,7 +319,7 @@ export function LoginPage() {
         </Field>
 
         {/* Cloudflare Turnstile */}
-        {siteKey && (
+        {TURNSTILE_SITE_KEY && (
           <div className="flex justify-center">
             <div ref={turnstileRef} />
           </div>
