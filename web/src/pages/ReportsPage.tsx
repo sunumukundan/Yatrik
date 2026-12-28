@@ -1,18 +1,3 @@
-/**
- * The reports screen.
- *
- * One date filter at the top scopes every chart below it — never a filter per
- * chart. The charts are:
- *
- *  - **Freight, expenses and profit per trip** — a column chart, because the
- *    question is "how did each trip do", which is magnitude by identity.
- *  - **Receivables by customer** — a horizontal bar chart, because the party names
- *    are long and the ranking matters.
- *
- * Each chart is backed by a table view, so every value is reachable without
- * hovering and without relying on colour.
- */
-
 import { useMemo, useState } from 'react'
 import {
   Bar,
@@ -83,7 +68,6 @@ export function ReportsPage() {
   const loading = trips.isLoading || financials.isLoading
   const error = trips.error ?? financials.error
 
-  /** One row per trip, with the short route as the label. */
   const tripRows = useMemo(() => {
     return (trips.data ?? [])
       .filter((t) => t.freightAmount > 0 || t.totalExpenses > 0)
@@ -243,13 +227,7 @@ export function ReportsPage() {
   )
 }
 
-/**
- * Freight, expenses and profit per trip.
- *
- * Three series, so a legend is always present, and the values are also in the
- * table view underneath — the aqua slot sits below 3:1 against white, so the labels
- * and the table are the relief, not optional extras.
- */
+/* Freight, expenses and profit per trip. */
 function TripChart({
   rows,
 }: {
@@ -329,9 +307,9 @@ function TripChart({
               <YAxis {...axisProps} tickFormatter={(v: number) => compactRupees(v)} width={64} />
               <Tooltip
                 contentStyle={tooltipStyle}
-                formatter={(value: number, name: string) => [
-                  `₹${groupIndian(value)}`,
-                  name.charAt(0).toUpperCase() + name.slice(1),
+                formatter={(value, name) => [
+                  `₹${groupIndian(Number(value))}`,
+                  String(name).charAt(0).toUpperCase() + String(name).slice(1),
                 ]}
               />
               <Bar
@@ -360,6 +338,7 @@ function TripChart({
   )
 }
 
+/* Freight, expenses and profit per trip. */
 function TripTable({
   rows,
 }: {
@@ -392,20 +371,14 @@ function TripTable({
             >
               {formatMoney(r.raw.profit)}
             </Td>
-          </tr>
+        </tr>
         ))}
       </tbody>
     </Table>
   )
 }
 
-/**
- * Receivables by customer.
- *
- * One series, so one colour for every bar — colouring by size would double-encode
- * the bar length and burn the only free channel. The customer name rides the bar
- * as the axis label.
- */
+/* Receivables by customer. */
 function ReceivablesChart({
   rows,
 }: {
@@ -454,7 +427,7 @@ function ReceivablesChart({
             <tr>
               <Th>Customer</Th>
               <Th className="text-right">Outstanding</Th>
-            </tr>
+        </tr>
           </thead>
           <tbody className="divide-y divide-ink-100">
             {rows.map((r) => (
@@ -463,7 +436,7 @@ function ReceivablesChart({
                 <Td numeric className="font-medium">
                   ₹{groupIndian(r.amount)}
                 </Td>
-              </tr>
+        </tr>
             ))}
           </tbody>
         </Table>
@@ -487,12 +460,11 @@ function ReceivablesChart({
               />
               <Tooltip
                 contentStyle={tooltipStyle}
-                formatter={(value: number, _name: string, _item: any, _index: number, _payload: any) => {
-  if (!Number.isFinite(value)) {
-    return ['₹0', 'Outstanding'];
-  }
-  return [`₹${groupIndian(value)}`, 'Outstanding'];
-}}
+                formatter={(value) => {
+                  const amount =
+                    value == null || !Number.isFinite(Number(value)) ? 0 : Number(value)
+                  return `₹${groupIndian(amount)} Outstanding`
+                }}
               />
               <Bar dataKey="amount" radius={[0, 4, 4, 0]} maxBarSize={MAX_BAR_SIZE}>
                 {rows.map((r) => (
@@ -507,8 +479,14 @@ function ReceivablesChart({
   )
 }
 
-/** A legend entry: a coloured mark beside ink-coloured text. */
-function LegendKey({ color, label: text }: { color: string; label: string }) {
+/* A legend entry: a coloured mark beside ink-coloured text. */
+function LegendKey({
+  color,
+  label: text,
+}: {
+  color: string;
+  label: string;
+}) {
   return (
     <span className="flex items-center gap-2 text-sm text-ink-700">
       <span
@@ -521,7 +499,7 @@ function LegendKey({ color, label: text }: { color: string; label: string }) {
   )
 }
 
-/** Compact rupee axis ticks: 0 / 50K / 1L / 1.5L. */
+/* Compact rupee axis ticks: 0 / 50K / 1L / 1.5L. */
 function compactRupees(value: number): string {
   if (value >= 1_00_000) return `${trim(value / 1_00_000)}L`
   if (value >= 1_000) return `${trim(value / 1_000)}K`
@@ -532,7 +510,7 @@ function trim(n: number): string {
   return n.toFixed(n < 10 ? 1 : 0).replace(/\.0$/, '')
 }
 
-/** ISO date for a Date object. */
+/* ISO date for a Date object. */
 function iso(d: Date): string {
   const m = String(d.getMonth() + 1).padStart(2, '0')
   const day = String(d.getDate()).padStart(2, '0')

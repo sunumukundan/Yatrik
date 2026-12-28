@@ -62,7 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    */
   useEffect(() => {
     // In dev, clear stale tokens to avoid blank page from invalid auth state
-    if (import.meta.env.DEV) {
+    if (import.meta.env.MODE === 'development') {
       tokens.clear()
     }
 
