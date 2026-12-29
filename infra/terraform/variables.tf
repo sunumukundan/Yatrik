@@ -312,6 +312,18 @@ variable "create_api_subdomain" {
 }
 
 # Cloudflare
+variable "enable_cloudflare" {
+  description = "Let Cloudflare manage DNS/SSL for domain_name (requires cloudflare_api_token). When false, Route53 creates the ALB records instead."
+  type        = bool
+  default     = false
+}
+
+variable "cloudflare_account_id" {
+  description = "Cloudflare account ID (required for the Turnstile widget)"
+  type        = string
+  default     = ""
+}
+
 variable "cloudflare_api_token" {
   description = "Cloudflare API token"
   type        = string

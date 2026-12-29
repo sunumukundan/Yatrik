@@ -88,26 +88,26 @@ output "monitoring_dashboard_url" {
 # Route53 outputs
 output "hosted_zone_id" {
   description = "Route53 hosted zone ID"
-  value       = module.route53.hosted_zone_id
+  value       = var.domain_name != "" ? module.route53[0].hosted_zone_id : ""
 }
 
 output "name_servers" {
-  description = "Route53 name servers"
-  value       = module.route53.name_servers
+  description = "Route53 name servers (delegate these at your registrar)"
+  value       = var.domain_name != "" ? module.route53[0].name_servers : []
 }
 
 output "acm_certificate_arn" {
-  description = "ACM certificate ARN"
-  value       = module.route53.certificate_arn
+  description = "ACM certificate ARN attached to the ALB"
+  value       = var.domain_name != "" ? module.route53[0].certificate_arn : var.acm_certificate_arn
 }
 
 # Cloudflare outputs
 output "cloudflare_zone_id" {
   description = "Cloudflare zone ID"
-  value       = module.cloudflare.zone_id
+  value       = var.domain_name != "" && var.enable_cloudflare ? module.cloudflare[0].zone_id : ""
 }
 
 output "cloudflare_ssl_mode" {
   description = "Cloudflare SSL mode"
-  value       = module.cloudflare.ssl_mode
+  value       = var.domain_name != "" && var.enable_cloudflare ? module.cloudflare[0].ssl_mode : "n/a"
 }

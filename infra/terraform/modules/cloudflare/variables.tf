@@ -10,6 +10,12 @@ variable "domain_name" {
   type        = string
 }
 
+variable "cloudflare_account_id" {
+  description = "Cloudflare account ID (required for the Turnstile widget)"
+  type        = string
+  default     = ""
+}
+
 variable "cloudflare_api_token" {
   description = "Cloudflare API token with DNS/Zone/WAF permissions"
   type        = string

@@ -313,11 +313,17 @@ subject_alternative_names = ["*.yatrik.example.com"]
 ```
 
 **What happens automatically:**
-- ACM certificate requested with DNS validation
+- ACM certificate requested with DNS validation (only when `domain_name` is set)
 - Route53 records created for validation (CNAME)
 - Certificate validated and attached to ALB
-- A/ALIAS records created for apex, www, api subdomains
-- ALB listener switches to HTTPS (port 443) with HTTP→HTTPS redirect
+- A/ALIAS records created for apex, www, api subdomains (in the `dns` module, unless `enable_cloudflare = true`)
+- ALB listener on 443 with an HTTP→HTTPS redirect on port 80
+
+**Gateway URL for the Amplify frontend:** after `apply`, set the Amplify
+environment variable `VITE_API_BASE_URL` to `https://api.<domain>` (when
+`create_api_subdomain = true`) or `https://<domain>` (apex). No `/api` suffix.
+Also set `SPRING_WEB_CORS_ALLOWED_ORIGINS=https://<amplify-app>.amplifyapp.com`
+on the gateway, and add the Amplify hostname to the Turnstile widget domains.
 
 ### Cloudflare (WAF, DDoS, Caching, Turnstile)
 

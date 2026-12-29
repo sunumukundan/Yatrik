@@ -79,19 +79,22 @@ resource "cloudflare_record" "acme_challenge" {
 }
 
 # SSL/TLS Settings
-resource "cloudflare_ssl_settings" "main" {
+# "strict" is Cloudflare's Full (strict) mode: requires a valid cert on the
+# origin (the ALB's ACM certificate). "full_strict" is not a valid value.
+resource "cloudflare_zone_settings_override" "main" {
   zone_id = data.cloudflare_zone.main.id
 
-  # Full (strict) - requires valid cert on origin (ALB with ACM)
-  ssl                     = var.enable_proxy ? "full_strict" : "off"
-  min_tls_version         = "1.2"
-  automatic_https_rewrites = "on"
-  always_use_https        = var.enable_always_https
+  settings {
+    ssl                      = var.enable_proxy ? "strict" : "off"
+    min_tls_version          = "1.2"
+    automatic_https_rewrites = "on"
+    always_use_https         = var.enable_always_https ? "on" : "off"
 
-  # Enable HTTP/2 and HTTP/3
-  http2                   = "on"
-  http3                   = "on"
-  zero_rtt                = "on"
+    # Enable HTTP/2 and HTTP/3
+    http2                    = "on"
+    http3                    = "on"
+    zero_rtt                 = "on"
+  }
 }
 
 # Edge Certificates
@@ -103,69 +106,58 @@ resource "cloudflare_certificate_pack" "edge" {
   hosts   = [var.domain_name, "*.${var.domain_name}"]
 }
 
-# WAF Rules
-resource "cloudflare_waf_group" "managed_rules" {
-  zone_id = data.cloudflare_zone.main.id
-
-  # OWASP Managed Ruleset
-  rule {
-    id          = "managed-owasp"
-    description = "OWASP Managed Ruleset"
-    action      = "managed_challenge"
-    enabled     = true
-    sensitivity = "default"
-  }
-
-  # Cloudflare Managed Ruleset
-  rule {
-    id          = "managed-cloudflare"
-    description = "Cloudflare Managed Ruleset"
-    action      = "managed_challenge"
-    enabled     = true
-  }
-}
-
-# Custom WAF Rules for API protection
-resource "cloudflare_waf_custom_rule" "api_protection" {
-  count = var.enable_waf_custom_rules ? 1 : 0
-
-  zone_id = data.cloudflare_zone.main.id
-  name    = "API Rate Limiting"
-  action  = "block"
-  priority = 1
-  enabled = true
-
-  filter {
-    expression = "(http.request.uri.path matches \"^/api/.*\" or http.request.uri.path matches \"^/auth/.*\") and http.request.method in {\"POST\"}"
-  }
-
-  rate_limit {
-    counting_expression = "http.request.headers[\"cf-connecting-ip\"][0]"
-    threshold           = var.api_rate_limit_threshold
-    period              = 60
-    mitigation_timeout  = 300
-  }
-}
+# WAF / rate limiting
+#
+# The cloudflare_waf_group and cloudflare_waf_custom_rule resources do not exist
+# in provider v4 (they were removed after v2). Configure the managed ruleset and
+# rate limits through the Cloudflare dashboard, or add a cloudflare_ruleset
+# (http_request_firewall_custom / http_ratelimit phases) here.
 
 # Rate limiting for OTP endpoints
-resource "cloudflare_waf_custom_rule" "otp_rate_limit" {
+resource "cloudflare_ruleset" "otp_rate_limit" {
   count = var.enable_waf_custom_rules ? 1 : 0
 
   zone_id = data.cloudflare_zone.main.id
   name    = "OTP Endpoint Rate Limiting"
-  action  = "managed_challenge"
-  priority = 2
-  enabled = true
+  kind    = "zone"
+  phase   = "http_ratelimit"
 
-  filter {
-    expression = "http.request.uri.path matches \"^/auth/otp/request\" and http.request.method == \"POST\""
+  rules {
+    description = "Rate limit OTP requests per IP"
+    expression  = "http.request.uri.path eq \"/auth/otp/request\" and http.request.method eq \"POST\""
+    action      = "block"
+    enabled     = true
+
+    ratelimit {
+      characteristics     = ["ip.src"]
+      period              = 300
+      requests_per_period = var.otp_rate_limit_threshold
+      mitigation_timeout  = 900
+    }
   }
+}
 
-  rate_limit {
-    counting_expression = "http.request.headers[\"cf-connecting-ip\"][0]"
-    threshold           = var.otp_rate_limit_threshold
-    period              = 300
-    mitigation_timeout  = 900
+# API rate limiting
+resource "cloudflare_ruleset" "api_rate_limit" {
+  count = var.enable_waf_custom_rules ? 1 : 0
+
+  zone_id = data.cloudflare_zone.main.id
+  name    = "API Rate Limiting"
+  kind    = "zone"
+  phase   = "http_ratelimit"
+
+  rules {
+    description = "Rate limit auth POSTs per IP"
+    expression  = "http.request.method eq \"POST\" and (starts_with(http.request.uri.path, \"/api/\") or starts_with(http.request.uri.path, \"/auth/\"))"
+    action      = "block"
+    enabled     = true
+
+    ratelimit {
+      characteristics     = ["ip.src"]
+      period              = 60
+      requests_per_period = var.api_rate_limit_threshold
+      mitigation_timeout  = 300
+    }
   }
 }
 
@@ -266,21 +258,8 @@ resource "cloudflare_cache_rule" "static_assets_long_cache" {
 resource "cloudflare_turnstile_widget" "main" {
   count = var.enable_turnstile ? 1 : 0
 
-  zone_id = data.cloudflare_zone.main.id
-  name    = "${var.environment}-yatrik-turnstile"
-  domains = [var.domain_name]
-  mode    = "managed"
-}
-
-# Outputs
-output "zone_id" {
-  value = data.cloudflare_zone.main.id
-}
-
-output "zone_name" {
-  value = data.cloudflare_zone.main.name
-}
-
-output "ssl_mode" {
-  value = cloudflare_ssl_settings.main.ssl
+  account_id = var.cloudflare_account_id
+  name       = "${var.environment}-yatrik-turnstile"
+  domains    = [var.domain_name]
+  mode       = "managed"
 }

@@ -1,5 +1,7 @@
 # Route 53 Module for Yatrik Fleet Platform
-# Manages hosted zone, DNS records, and ACM certificate validation
+# Manages the hosted zone and ACM certificate validation.
+# ALB DNS records live in the separate `dns` module so that this module has no
+# dependency on the ALB (the ALB depends on this module's certificate ARN).
 
 # Hosted Zone (create if not exists, or import existing)
 resource "aws_route53_zone" "main" {
@@ -65,64 +67,6 @@ resource "aws_route53_record" "cert_validation" {
 resource "aws_acm_certificate_validation" "main" {
   certificate_arn         = aws_acm_certificate.main.arn
   validation_record_fqdns = [for record in aws_route53_record.cert_validation : record.fqdn]
-}
-
-# ALB DNS record (apex domain)
-resource "aws_route53_record" "alb_apex" {
-  zone_id = local.hosted_zone_id
-  name    = var.domain_name
-  type    = "A"
-
-  alias {
-    name                   = var.alb_dns_name
-    zone_id                = var.alb_zone_id
-    evaluate_target_health = true
-  }
-}
-
-# WWW subdomain record
-resource "aws_route53_record" "alb_www" {
-  count = var.create_www_record ? 1 : 0
-
-  zone_id = local.hosted_zone_id
-  name    = "www.${var.domain_name}"
-  type    = "A"
-
-  alias {
-    name                   = var.alb_dns_name
-    zone_id                = var.alb_zone_id
-    evaluate_target_health = true
-  }
-}
-
-# API subdomain record (optional)
-resource "aws_route53_record" "alb_api" {
-  count = var.create_api_subdomain ? 1 : 0
-
-  zone_id = local.hosted_zone_id
-  name    = "api.${var.domain_name}"
-  type    = "A"
-
-  alias {
-    name                   = var.alb_dns_name
-    zone_id                = var.alb_zone_id
-    evaluate_target_health = true
-  }
-}
-
-# Additional subdomains
-resource "aws_route53_record" "additional_subdomains" {
-  for_each = var.additional_subdomains
-
-  zone_id = local.hosted_zone_id
-  name    = "${each.key}.${var.domain_name}"
-  type    = "A"
-
-  alias {
-    name                   = var.alb_dns_name
-    zone_id                = var.alb_zone_id
-    evaluate_target_health = true
-  }
 }
 
 # Outputs

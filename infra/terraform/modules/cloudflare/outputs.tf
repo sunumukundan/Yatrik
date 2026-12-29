@@ -11,6 +11,6 @@ output "zone_name" {
 }
 
 output "ssl_mode" {
-  value       = cloudflare_ssl_settings.main.ssl
+  value       = cloudflare_zone_settings_override.main.settings[0].ssl
   description = "SSL/TLS encryption mode"
 }

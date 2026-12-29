@@ -200,7 +200,7 @@ module "alb" {
   security_group_id = module.vpc.alb_security_group_id
 
   # ACM certificate ARN for HTTPS (from Route53 module if domain configured, else from variable)
-  certificate_arn = var.domain_name != "" ? module.route53.certificate_arn : var.acm_certificate_arn
+  certificate_arn = var.domain_name != "" ? module.route53[0].certificate_arn : var.acm_certificate_arn
 
   # Target groups for each service
   target_groups = {
@@ -344,26 +344,40 @@ module "monitoring" {
   alarm_email = var.alarm_email
 }
 
-# Route53 - Domain, DNS, ACM Certificate
+# Route53 - Domain, ACM Certificate (only when a domain is configured)
 module "route53" {
   source = "./modules/route53"
+  count  = var.domain_name != "" ? 1 : 0
 
-  environment                 = var.environment
-  domain_name                 = var.domain_name
-  create_hosted_zone          = var.create_hosted_zone
-  subject_alternative_names   = var.subject_alternative_names
-  create_www_record           = var.create_www_record
-  create_api_subdomain        = var.create_api_subdomain
-  alb_dns_name                = module.alb.alb_dns_name
-  alb_zone_id                 = module.alb.alb_zone_id
+  environment               = var.environment
+  domain_name               = var.domain_name
+  create_hosted_zone        = var.create_hosted_zone
+  subject_alternative_names = var.subject_alternative_names
 }
 
-# Cloudflare - DNS proxy, WAF, SSL, Turnstile
+# Route53 A records for the ALB, unless Cloudflare manages DNS for the zone.
+# Separate module: route53 creates the certificate the ALB needs, so route53
+# must not depend on the ALB.
+module "dns" {
+  source = "./modules/dns"
+  count  = var.domain_name != "" && !var.enable_cloudflare ? 1 : 0
+
+  hosted_zone_id        = module.route53[0].hosted_zone_id
+  domain_name           = var.domain_name
+  alb_dns_name          = module.alb.alb_dns_name
+  alb_zone_id           = module.alb.alb_zone_id
+  create_www_record     = var.create_www_record
+  create_api_subdomain  = var.create_api_subdomain
+}
+
+# Cloudflare - DNS proxy, SSL, Turnstile (optional, requires an API token)
 module "cloudflare" {
   source = "./modules/cloudflare"
+  count  = var.domain_name != "" && var.enable_cloudflare ? 1 : 0
 
   environment                    = var.environment
   domain_name                    = var.domain_name
+  cloudflare_account_id          = var.cloudflare_account_id
   cloudflare_api_token           = var.cloudflare_api_token
   alb_dns_name                   = module.alb.alb_dns_name
   enable_proxy                   = var.cloudflare_enable_proxy

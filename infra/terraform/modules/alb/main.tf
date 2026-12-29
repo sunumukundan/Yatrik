@@ -77,7 +77,11 @@ resource "aws_lb_target_group" "services" {
 }
 
 # Listeners
+# Only one listener can bind port 80, so the redirect listener exists only when
+# a certificate is attached (the http_only listener covers the no-HTTPS case).
 resource "aws_lb_listener" "http" {
+  count = var.certificate_arn != "" ? 1 : 0
+
   load_balancer_arn = aws_lb.main.arn
   port              = 80
   protocol          = "HTTP"
