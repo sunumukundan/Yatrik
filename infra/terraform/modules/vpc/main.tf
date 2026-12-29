@@ -193,15 +193,6 @@ resource "aws_security_group" "ecs" {
     security_groups = [aws_security_group.alb.id]
   }
 
-  # Allow database access
-  ingress {
-    description = "To RDS"
-    from_port   = 5432
-    to_port     = 5432
-    protocol    = "tcp"
-    security_groups = [aws_security_group.db.id]
-  }
-
   egress {
     description = "All outbound"
     from_port   = 0
@@ -221,18 +212,31 @@ resource "aws_security_group" "db" {
   description = "Security group for RDS databases"
   vpc_id      = aws_vpc.main.id
 
-  # Allow from ECS tasks
-  ingress {
-    description = "From ECS tasks"
-    from_port   = 5432
-    to_port     = 5432
-    protocol    = "tcp"
-    security_groups = [aws_security_group.ecs.id]
-  }
-
   tags = {
     Name = "${var.environment}-yatrik-db-sg"
   }
+}
+
+# Ingress rules as separate resources to avoid a dependency cycle between the
+# ECS and DB security groups.
+resource "aws_security_group_rule" "ecs_from_db" {
+  type                     = "ingress"
+  description              = "To RDS"
+  from_port                = 5432
+  to_port                  = 5432
+  protocol                 = "tcp"
+  security_group_id        = aws_security_group.ecs.id
+  source_security_group_id = aws_security_group.db.id
+}
+
+resource "aws_security_group_rule" "db_from_ecs" {
+  type                     = "ingress"
+  description              = "From ECS tasks"
+  from_port                = 5432
+  to_port                  = 5432
+  protocol                 = "tcp"
+  security_group_id        = aws_security_group.db.id
+  source_security_group_id = aws_security_group.ecs.id
 }
 
 # DB Subnet Group
@@ -248,41 +252,4 @@ resource "aws_db_subnet_group" "main" {
 # Data source for availability zones
 data "aws_availability_zones" "available" {
   state = "available"
-}
-
-# Outputs
-output "vpc_id" {
-  value = aws_vpc.main.id
-}
-
-output "vpc_cidr" {
-  value = aws_vpc.main.cidr_block
-}
-
-output "public_subnet_ids" {
-  value = aws_subnet.public[*].id
-}
-
-output "private_subnet_ids" {
-  value = aws_subnet.private[*].id
-}
-
-output "db_subnet_ids" {
-  value = aws_subnet.db[*].id
-}
-
-output "db_subnet_group_name" {
-  value = aws_db_subnet_group.main.name
-}
-
-output "alb_security_group_id" {
-  value = aws_security_group.alb.id
-}
-
-output "ecs_security_group_id" {
-  value = aws_security_group.ecs.id
-}
-
-output "db_security_group_id" {
-  value = aws_security_group.db.id
 }

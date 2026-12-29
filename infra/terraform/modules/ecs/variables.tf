@@ -48,6 +48,6 @@ variable "services" {
     health_path         = string
     env_vars            = map(string)
     secrets             = list(string)
-    target_group_arn    = string
+    target_group_arn    = optional(string, "")
   }))
 }

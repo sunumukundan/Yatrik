@@ -68,24 +68,3 @@ resource "aws_acm_certificate_validation" "main" {
   certificate_arn         = aws_acm_certificate.main.arn
   validation_record_fqdns = [for record in aws_route53_record.cert_validation : record.fqdn]
 }
-
-# Outputs
-output "hosted_zone_id" {
-  value = local.hosted_zone_id
-}
-
-output "name_servers" {
-  value = local.hosted_zone_name_servers
-}
-
-output "certificate_arn" {
-  value = aws_acm_certificate_validation.main.certificate_arn
-}
-
-output "certificate_domain" {
-  value = aws_acm_certificate.main.domain_name
-}
-
-output "certificate_sans" {
-  value = aws_acm_certificate.main.subject_alternative_names
-}

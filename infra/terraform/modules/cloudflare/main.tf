@@ -10,10 +10,6 @@ terraform {
   }
 }
 
-provider "cloudflare" {
-  api_token = var.cloudflare_api_token
-}
-
 # Zone (use existing zone)
 data "cloudflare_zone" "main" {
   name = var.domain_name
@@ -101,9 +97,12 @@ resource "cloudflare_zone_settings_override" "main" {
 resource "cloudflare_certificate_pack" "edge" {
   count = var.enable_proxy && var.edge_certificate_type == "dedicated" ? 1 : 0
 
-  zone_id = data.cloudflare_zone.main.id
-  type    = "dedicated"
-  hosts   = [var.domain_name, "*.${var.domain_name}"]
+  zone_id               = data.cloudflare_zone.main.id
+  type                  = "advanced"
+  hosts                 = [var.domain_name, "*.${var.domain_name}"]
+  validity_days         = 90
+  certificate_authority = "lets_encrypt"
+  validation_method     = "txt"
 }
 
 # WAF / rate limiting
@@ -162,22 +161,8 @@ resource "cloudflare_ruleset" "api_rate_limit" {
 }
 
 # Bot Management (if enterprise)
-resource "cloudflare_bot_management" "main" {
-  count = var.enable_bot_management ? 1 : 0
-
-  zone_id = data.cloudflare_zone.main.id
-  enabled = true
-
-  # JS detection
-  javascript_detection = true
-
-  # Static resource protection
-  static_resource_protection_enabled = true
-  static_resource_protection_paths   = ["/static/", "/assets/", "/images/"]
-
-  # ML-based detection
-  ml_detection_enabled = true
-}
+# Enable through the Cloudflare dashboard: the provider v4
+# cloudflare_bot_management resource does not accept these settings.
 
 # Page Rules
 resource "cloudflare_page_rule" "api_cache_bypass" {
@@ -219,40 +204,15 @@ resource "cloudflare_page_rule" "www_redirect" {
   actions {
     forwarding_url {
       status_code = 301
-      url         = "https://${var.domain_name}/\$1"
+      url         = "https://${var.domain_name}/$1"
     }
   }
 }
 
 # Cache Rules (newer than page rules)
-resource "cloudflare_cache_rule" "api_no_cache" {
-  count = var.enable_cache_rules ? 1 : 0
-
-  zone_id = data.cloudflare_zone.main.id
-  name    = "No Cache for API"
-  priority = 1
-
-  match = "starts_with(http.request.uri.path, \"/api/\") or starts_with(http.request.uri.path, \"/auth/\")"
-
-  actions {
-    cache = false
-  }
-}
-
-resource "cloudflare_cache_rule" "static_assets_long_cache" {
-  count = var.enable_cache_rules ? 1 : 0
-
-  zone_id = data.cloudflare_zone.main.id
-  name    = "Long Cache for Static Assets"
-  priority = 2
-
-  match = "ends_with(http.request.uri.path, \".js\") or ends_with(http.request.uri.path, \".css\") or ends_with(http.request.uri.path, \".png\") or ends_with(http.request.uri.path, \".jpg\") or ends_with(http.request.uri.path, \".svg\") or ends_with(http.request.uri.path, \".woff2\")"
-
-  actions {
-    cache = true
-    ttl   = 31536000
-  }
-}
+# Not modeled here: cloudflare_cache_rule does not exist in provider v4.
+# Use the Cloudflare dashboard, or a cloudflare_ruleset with phase
+# "http_request_cache_settings".
 
 # Turnstile Integration (for bot protection on forms)
 resource "cloudflare_turnstile_widget" "main" {

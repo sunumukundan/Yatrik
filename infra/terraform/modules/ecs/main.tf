@@ -78,10 +78,12 @@ resource "aws_iam_policy" "ecs_secrets" {
         "secretsmanager:DescribeSecret"
       ]
       Effect   = "Allow"
-      Resource = [
-        for secret_arn in var.secrets_arns.db_secrets : secret_arn,
-        var.secrets_arns.app_secrets
-      ]
+      Resource = concat(
+        [
+          for secret_arn in var.secrets_arns.db_secrets : secret_arn
+        ],
+        [var.secrets_arns.app_secrets]
+      )
     }]
   })
 }
@@ -243,41 +245,15 @@ resource "aws_service_discovery_service" "services" {
   name              = each.key
   namespace_id      = aws_service_discovery_private_dns_namespace.ecs.id
   dns_config {
-    namespace_id = aws_service_discovery_private_dns_namespace.ecs.id
+    namespace_id   = aws_service_discovery_private_dns_namespace.ecs.id
     routing_policy = "MULTIVALUE"
-    dns_records = [{
-      type  = "A"
-      ttl   = 60
-    }]
+
+    dns_records {
+      type = "A"
+      ttl  = 60
+    }
   }
   health_check_custom_config {
     failure_threshold = 3
-  }
-}
-
-# Outputs
-output "cluster_name" {
-  value = aws_ecs_cluster.main.name
-}
-
-output "cluster_arn" {
-  value = aws_ecs_cluster.main.arn
-}
-
-output "service_arns" {
-  value = {
-    for name, svc in aws_ecs_service.services : name => svc.arn
-  }
-}
-
-output "task_definition_arns" {
-  value = {
-    for name, td in aws_ecs_task_definition.services : name => td.arn
-  }
-}
-
-output "log_group_names" {
-  value = {
-    for name, lg in aws_cloudwatch_log_group.services : name => lg.name
   }
 }

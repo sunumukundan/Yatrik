@@ -70,7 +70,7 @@ resource "aws_cloudwatch_dashboard" "main" {
           region = data.aws_region.current.name
           metrics = [
             ["AWS/ApplicationELB", "RequestCount", "LoadBalancer", split("/", var.alb_arn)[1], { label: "Total Requests", color: "#1f77b4" }],
-            ["AWS/ApplicationELB", "RequestCount", "LoadBalancer", split("/", var.alb_arn)[1], "TargetGroup", split("/", module.alb_target_group_arns["gateway"])[1], { label: "Gateway Requests", color: "#ff7f0e" }]
+            ["AWS/ApplicationELB", "RequestCount", "LoadBalancer", split("/", var.alb_arn)[1], "TargetGroup", split("/", var.alb_target_group_arns["gateway"])[1], { label: "Gateway Requests", color: "#ff7f0e" }]
           ]
           view = "timeSeries"
           stacked = false
@@ -174,14 +174,10 @@ resource "aws_cloudwatch_dashboard" "main" {
           period = 60
           stat   = "Sum"
           region = data.aws_region.current.name
-          metrics = [
-            for name in var.service_names : [
-              "AWS/ECS", "NetworkRxBytes", "ClusterName", var.cluster_name, "ServiceName", name, { label: "${name} RX" }
-            ],
-            for name in var.service_names : [
-              "AWS/ECS", "NetworkTxBytes", "ClusterName", var.cluster_name, "ServiceName", name, { label: "${name} TX" }
-            ]
-          ]
+          metrics = concat(
+            [for name in var.service_names : ["AWS/ECS", "NetworkRxBytes", "ClusterName", var.cluster_name, "ServiceName", name, { label = "${name} RX" }]],
+            [for name in var.service_names : ["AWS/ECS", "NetworkTxBytes", "ClusterName", var.cluster_name, "ServiceName", name, { label = "${name} TX" }]]
+          )
           view = "timeSeries"
           stacked = false
         }
@@ -197,14 +193,10 @@ resource "aws_cloudwatch_dashboard" "main" {
           period = 60
           stat   = "Sum"
           region = data.aws_region.current.name
-          metrics = [
-            for name in var.service_names : [
-              "AWS/ECS", "StorageReadBytes", "ClusterName", var.cluster_name, "ServiceName", name, { label: "${name} Read" }
-            ],
-            for name in var.service_names : [
-              "AWS/ECS", "StorageWriteBytes", "ClusterName", var.cluster_name, "ServiceName", name, { label: "${name} Write" }
-            ]
-          ]
+          metrics = concat(
+            [for name in var.service_names : ["AWS/ECS", "StorageReadBytes", "ClusterName", var.cluster_name, "ServiceName", name, { label = "${name} Read" }]],
+            [for name in var.service_names : ["AWS/ECS", "StorageWriteBytes", "ClusterName", var.cluster_name, "ServiceName", name, { label = "${name} Write" }]]
+          )
           view = "timeSeries"
           stacked = false
         }
@@ -320,8 +312,8 @@ resource "aws_cloudwatch_dashboard" "main" {
           stat   = "Average"
           region = data.aws_region.current.name
           metrics = [
-            ["AWS/ApplicationELB", "HealthyHostCount", "TargetGroup", split("/", module.alb_target_group_arns["gateway"])[1], "LoadBalancer", split("/", var.alb_arn)[1], { label: "Healthy", color: "#2ca02c" }],
-            ["AWS/ApplicationELB", "UnHealthyHostCount", "TargetGroup", split("/", module.alb_target_group_arns["gateway"])[1], "LoadBalancer", split("/", var.alb_arn)[1], { label: "Unhealthy", color: "#d62728" }]
+            ["AWS/ApplicationELB", "HealthyHostCount", "TargetGroup", split("/", var.alb_target_group_arns["gateway"])[1], "LoadBalancer", split("/", var.alb_arn)[1], { label: "Healthy", color: "#2ca02c" }],
+            ["AWS/ApplicationELB", "UnHealthyHostCount", "TargetGroup", split("/", var.alb_target_group_arns["gateway"])[1], "LoadBalancer", split("/", var.alb_arn)[1], { label: "Unhealthy", color: "#d62728" }]
           ]
           view = "timeSeries"
           stacked = false
@@ -339,7 +331,7 @@ resource "aws_cloudwatch_dashboard" "main" {
           stat   = "Average"
           region = data.aws_region.current.name
           metrics = [
-            ["AWS/ApplicationELB", "TargetResponseTime", "TargetGroup", split("/", module.alb_target_group_arns["gateway"])[1], "LoadBalancer", split("/", var.alb_arn)[1], { label: "Gateway", color: "#1f77b4" }]
+            ["AWS/ApplicationELB", "TargetResponseTime", "TargetGroup", split("/", var.alb_target_group_arns["gateway"])[1], "LoadBalancer", split("/", var.alb_arn)[1], { label: "Gateway", color: "#1f77b4" }]
           ]
           view = "timeSeries"
           stacked = false
@@ -758,7 +750,7 @@ resource "aws_cloudwatch_metric_alarm" "alb_target_health" {
 
   dimensions = {
     LoadBalancer = split("/", var.alb_arn)[1]
-    TargetGroup  = split("/", module.alb_target_group_arns["gateway"])[1]
+    TargetGroup  = split("/", var.alb_target_group_arns["gateway"])[1]
   }
 
   tags = {
@@ -895,77 +887,14 @@ resource "aws_cloudwatch_metric_alarm" "rds_iops_high" {
 # ============================================================
 # Synthetic Canaries (Uptime Monitoring)
 # ============================================================
-resource "aws_synthetics_canary" "health_check" {
-  count = var.enable_synthetic_canaries ? 1 : 0
-
-  name                    = "${var.environment}-yatrik-health-check"
-  runtime_version         = "syn-nodejs-puppeteer-3.8"
-  start_canary            = true
-  artifact_s3_location    = "s3://${aws_s3_bucket.canary_artifacts.bucket}/${var.environment}/canary/"
-  execution_role_arn      = aws_iam_role.synthetics.arn
-  schedule_expression     = "rate(5 minutes)"
-  run_config_timeout      = 60
-  run_config_memory_in_mb = 1024
-
-  vpc_config {
-    security_group_ids = [var.synthetics_security_group_id]
-    subnet_ids         = var.private_subnet_ids
-  }
-
-  code {
-    handler = "handler.handler"
-    script  = <<-EOF
-      const synthetics = require('Synthetics');
-      const log = require('SyntheticsLogger');
-
-      const apiCanaryBlueprint = async function () {
-        const url = '${var.alb_dns_name}';
-        const endpoints = [
-          '/actuator/health',
-          '/auth/otp/request',
-        ];
-
-        for (const endpoint of endpoints) {
-          const fullUrl = `https://${url}${endpoint}`;
-          let response;
-          try {
-            response = await synthetics.executeHttpStep('Verify ${endpoint}', fullUrl, {
-              method: endpoint === '/auth/otp/request' ? 'POST' : 'GET',
-              headers: {
-                'Content-Type': 'application/json',
-                'User-Agent': 'CloudWatch-Synthetics-HealthCheck'
-              },
-              body: endpoint === '/auth/otp/request' ? JSON.stringify({ phone: '+15551234567' }) : undefined
-            });
-          } catch (error) {
-            log.error(`Failed to call ${fullUrl}: ${error}`);
-            throw error;
-          }
-
-          if (response.statusCode < 200 || response.statusCode >= 400) {
-            throw new Error(`Endpoint ${endpoint} returned ${response.statusCode}`);
-          }
-
-          log.info(`Endpoint ${endpoint} OK: ${response.statusCode}`);
-        }
-      };
-
-      exports.handler = async () => {
-        return await apiCanaryBlueprint();
-      };
-    EOF
-  }
-
-  tags = {
-    Environment = var.environment
-    Purpose     = "uptime-monitoring"
-  }
-}
+# The CloudWatch Synthetics canary needs a packaged zip (zip_file) or an
+# uploaded S3 object; kept out of Terraform until that artifact is built.
+# The S3 bucket and IAM role below are ready for it.
 
 resource "aws_s3_bucket" "canary_artifacts" {
   count = var.enable_synthetic_canaries ? 1 : 0
 
-  bucket = "${var.environment}-yatrik-canary-artifacts-${random_id.canary_suffix.hex}"
+  bucket = "${var.environment}-yatrik-canary-artifacts-${random_id.canary_suffix[0].hex}"
 
   lifecycle {
     prevent_destroy = true
@@ -1105,33 +1034,3 @@ resource "aws_xray_group" "services" {
 # ============================================================
 # Already enabled in ECS cluster, but we can add custom metrics here
 
-# ============================================================
-# Outputs
-# ============================================================
-output "dashboard_url" {
-  value = "https://${data.aws_region.current.name}.console.aws.amazon.com/cloudwatch/home?region=${data.aws_region.current.name}#dashboards:name=${var.environment}-yatrik-platform"
-}
-
-output "jvm_dashboard_url" {
-  value = "https://${data.aws_region.current.name}.console.aws.amazon.com/cloudwatch/home?region=${data.aws_region.current.name}#dashboards:name=${var.environment}-yatrik-jvm"
-}
-
-output "business_dashboard_url" {
-  value = "https://${data.aws_region.current.name}.console.aws.amazon.com/cloudwatch/home?region=${data.aws_region.current.name}#dashboards:name=${var.environment}-yatrik-business"
-}
-
-output "sns_topic_arn" {
-  value = aws_sns_topic.alarms.arn
-}
-
-output "critical_sns_topic_arn" {
-  value = aws_sns_topic.critical_alarms.arn
-}
-
-output "xray_group_name" {
-  value = aws_xray_group.services.group_name
-}
-
-output "canary_name" {
-  value = var.enable_synthetic_canaries ? "${var.environment}-yatrik-health-check" : "disabled"
-}

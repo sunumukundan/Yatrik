@@ -42,16 +42,3 @@ resource "aws_ecr_lifecycle_policy" "services" {
     ]
   })
 }
-
-# Output repository URLs
-output "repository_urls" {
-  value = {
-    for name, repo in aws_ecr_repository.services : name => repo.repository_url
-  }
-}
-
-output "repository_arns" {
-  value = {
-    for name, repo in aws_ecr_repository.services : name => repo.arn
-  }
-}

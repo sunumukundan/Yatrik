@@ -33,6 +33,10 @@ terraform {
   }
 }
 
+provider "cloudflare" {
+  api_token = var.cloudflare_api_token
+}
+
 provider "aws" {
   region = var.aws_region
 
@@ -96,10 +100,11 @@ module "ecr" {
 module "rds" {
   source = "./modules/rds"
 
-  environment      = var.environment
-  vpc_id           = module.vpc.vpc_id
-  db_subnet_ids    = module.vpc.db_subnet_ids
-  security_group_id = module.vpc.db_security_group_id
+  environment         = var.environment
+  vpc_id              = module.vpc.vpc_id
+  db_subnet_ids       = module.vpc.db_subnet_ids
+  db_subnet_group_name = module.vpc.db_subnet_group_name
+  security_group_id   = module.vpc.db_security_group_id
 
   # Database configurations
   databases = {
@@ -337,11 +342,15 @@ module "ecs" {
 module "monitoring" {
   source = "./modules/monitoring"
 
-  environment = var.environment
-  cluster_name = module.ecs.cluster_name
-  service_names = keys(module.ecs.service_arns)
-  alb_arn = module.alb.alb_arn
-  alarm_email = var.alarm_email
+  environment           = var.environment
+  cluster_name          = module.ecs.cluster_name
+  service_names         = keys(module.ecs.service_arns)
+  alb_arn               = module.alb.alb_arn
+  alb_target_group_arns = module.alb.target_group_arns
+  rds_endpoints         = module.rds.db_endpoints
+  private_subnet_ids                 = module.vpc.private_subnet_ids
+  synthetics_security_group_id       = module.vpc.ecs_security_group_id
+  alarm_email           = var.alarm_email
 }
 
 # Route53 - Domain, ACM Certificate (only when a domain is configured)
