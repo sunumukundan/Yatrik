@@ -153,6 +153,9 @@ services:
       # Super Admin
       SUPER_ADMIN_PASSWORD: ${SUPER_ADMIN_PASSWORD:-admin}
       SUPER_ADMIN_CREATE_ON_STARTUP: ${SUPER_ADMIN_CREATE_ON_STARTUP:-true}
+      # SuperAdminSeeder reads app.superadmin.* — map it from the above
+      APP_SUPERADMIN_PASSWORD: ${SUPER_ADMIN_PASSWORD:-admin}
+      APP_SUPERADMIN_CREATEONSTARTUP: ${SUPER_ADMIN_CREATE_ON_STARTUP:-true}
       # SMS/WhatsApp (Twilio)
       SMS_PROVIDER: ${SMS_PROVIDER:-log}
       TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
