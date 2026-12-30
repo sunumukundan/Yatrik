@@ -24,7 +24,6 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.filter.CorsFilter;
 
 import java.util.Arrays;
-import java.util.List;
 
 /**
  * Identity-service's security setup.
@@ -56,11 +55,12 @@ public class SecurityConfig {
 
     @Bean
     @Order(SecurityProperties.BASIC_AUTH_ORDER - 10)  // Ensure this filter chain takes precedence
-    public SecurityFilterChain filterChain(HttpSecurity http, JwtAuthFilter jwtAuthFilter) throws Exception {
+    public SecurityFilterChain filterChain(HttpSecurity http, JwtAuthFilter jwtAuthFilter,
+                                           CorsConfigurationSource corsConfigurationSource) throws Exception {
         http
                 .securityMatcher("/**")  // Explicitly match all paths
                 .csrf(AbstractHttpConfigurer::disable)
-                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+                .cors(cors -> cors.configurationSource(corsConfigurationSource))
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .anonymous(AnonymousConfigurer::disable)  // Disable anonymous auth - JWT is stateless
                 .authorizeHttpRequests(auth -> auth
@@ -80,24 +80,29 @@ public class SecurityConfig {
     }
 
     @Bean
-    public CorsConfigurationSource corsConfigurationSource() {
+    public CorsConfigurationSource corsConfigurationSource(
+            @Value("${spring.web.cors.allowed-origins:http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:3000,http://localhost:8081,http://10.0.2.2:8080,http://10.0.2.2:8081,capacitor://localhost,file://}") String allowedOrigins,
+            @Value("${spring.web.cors.allowed-methods:GET,POST,PUT,DELETE,OPTIONS,PATCH}") String allowedMethods,
+            @Value("${spring.web.cors.allowed-headers:*}") String allowedHeaders,
+            @Value("${spring.web.cors.allow-credentials:true}") boolean allowCredentials,
+            @Value("${spring.web.cors.max-age:3600}") long maxAge) {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(List.of(
-            "http://localhost:5173",
-            "http://localhost:5174",
-            "http://localhost:5175",
-            "http://localhost:3000",
-            // Mobile app origins
-            "http://localhost:8081",
-            "http://10.0.2.2:8081",
-            "http://10.0.3.2:8081",
-            "capacitor://localhost",
-            "file://"
-        ));
-        configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
-        configuration.setAllowedHeaders(List.of("*"));
-        configuration.setAllowCredentials(true);
-        configuration.setMaxAge(3600L);
+        configuration.setAllowedOrigins(Arrays.stream(allowedOrigins.split(","))
+            .map(String::trim)
+            // Placeholder defaults in application.yml may be wrapped in quotes.
+            .map(origin -> origin.replaceAll("^\"|\"$", ""))
+            .filter(origin -> !origin.isEmpty())
+            .toList());
+        configuration.setAllowedMethods(Arrays.stream(allowedMethods.split(","))
+            .map(String::trim)
+            .filter(method -> !method.isEmpty())
+            .toList());
+        configuration.setAllowedHeaders(Arrays.stream(allowedHeaders.split(","))
+            .map(String::trim)
+            .filter(header -> !header.isEmpty())
+            .toList());
+        configuration.setAllowCredentials(allowCredentials);
+        configuration.setMaxAge(maxAge);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);
@@ -105,8 +110,8 @@ public class SecurityConfig {
     }
 
     @Bean
-    public CorsFilter corsFilter() {
-        return new CorsFilter(corsConfigurationSource());
+    public CorsFilter corsFilter(CorsConfigurationSource corsConfigurationSource) {
+        return new CorsFilter(corsConfigurationSource);
     }
 
     /** Used for OTP hashes. Not for refresh tokens — see TokenHasher. */

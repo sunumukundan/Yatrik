@@ -1,0 +1,13 @@
+# Caddy reverse proxy for the Yatrik API gateway.
+# API_DOMAIN is supplied by docker-compose.caddy.yml (from .env.prod).
+# Caddy provisions and renews a Let's Encrypt certificate automatically.
+{$API_DOMAIN} {
+	encode gzip
+
+	reverse_proxy gateway:8080
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+}

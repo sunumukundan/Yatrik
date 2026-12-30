@@ -1,0 +1,30 @@
+# HTTPS reverse proxy in front of the gateway started by docker-compose.prod.yml.
+# Run from the repository root:
+#   docker compose -f deploy/lightsail/docker-compose.caddy.yml --env-file .env.prod up -d
+name: yatrik-caddy
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: yatrik-caddy
+    restart: unless-stopped
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?API_DOMAIN must be set in .env.prod}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - yatrik-network
+
+volumes:
+  caddy_data:
+  caddy_config:
+
+networks:
+  yatrik-network:
+    external: true
