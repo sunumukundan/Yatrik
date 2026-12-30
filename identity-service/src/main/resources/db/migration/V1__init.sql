@@ -1,15 +1,14 @@
--- Identity Service Schema Migration (H2 compatible)
+-- Identity Service Schema Migration (PostgreSQL)
 -- Owns: app_user, organisation, subscription, otp_request, refresh_token, subscription_plan
 -- Note: The OTP delivery is handled by identity-service, but the actual OTP table
 -- is named 'otp_request' to match the domain entity
 
--- H2 has built-in UUID support with RANDOM_UUID()
--- No CREATE EXTENSION needed for H2
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
 -- App User table - stores app users with their authentication details
 -- Matches @Table(name = "app_user") in AppUser entity
 CREATE TABLE app_user (
-    id UUID DEFAULT RANDOM_UUID() PRIMARY KEY,
+    id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
     email VARCHAR(150) NOT NULL UNIQUE,
     password_hash VARCHAR(255) NOT NULL,
     phone VARCHAR(150) NOT NULL,
@@ -31,7 +30,7 @@ CREATE TABLE app_user (
 -- Organisation table - tenant root entity
 -- Matches @Table(name = "organisation") in Organisation entity
 CREATE TABLE organisation (
-    id UUID DEFAULT RANDOM_UUID() PRIMARY KEY,
+    id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
     name VARCHAR(200) NOT NULL,
     gst_no VARCHAR(20),
     status VARCHAR(20) NOT NULL DEFAULT 'TRIAL',
@@ -47,7 +46,7 @@ CREATE TABLE organisation (
 -- OTP Request table - for phone/email-based authentication
 -- Matches @Table(name = "otp_request") in OtpRequest entity
 CREATE TABLE otp_request (
-    id UUID DEFAULT RANDOM_UUID() PRIMARY KEY,
+    id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
     identifier VARCHAR(255) NOT NULL,
     identifier_type VARCHAR(20) NOT NULL, -- 'phone' or 'email'
     otp_hash VARCHAR(255) NOT NULL,
@@ -60,7 +59,7 @@ CREATE TABLE otp_request (
 -- Refresh Token table - for JWT token rotation
 -- Matches @Table(name = "refresh_token") in RefreshToken entity
 CREATE TABLE refresh_token (
-    id UUID DEFAULT RANDOM_UUID() PRIMARY KEY,
+    id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
     user_id UUID NOT NULL,
     token_hash VARCHAR(255) NOT NULL UNIQUE,
     device_id VARCHAR(100),
@@ -75,7 +74,7 @@ CREATE TABLE refresh_token (
 -- Subscription table - tracks organisation subscriptions and vehicle limits
 -- Matches @Table(name = "subscription") in Subscription entity
 CREATE TABLE subscription (
-    id UUID DEFAULT RANDOM_UUID() PRIMARY KEY,
+    id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
     organisation_id UUID NOT NULL,
     plan VARCHAR(20) NOT NULL,
     vehicle_limit INTEGER NOT NULL,
