@@ -11,6 +11,9 @@ app:
 spring:
   cloud:
     gateway:
+      # Avoid duplicate CORS headers when a downstream service also sets them
+      default-filters:
+        - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_FIRST
       routes:
         # User management routes (identity-service)
         - id: identity-service-users
