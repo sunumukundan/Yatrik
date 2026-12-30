@@ -67,13 +67,22 @@ public class SecurityConfig {
                         .requestMatchers(org.springframework.http.HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/auth/**", "/actuator/health", "/error").permitAll()
                         .anyRequest().authenticated())
-                .exceptionHandling(ex -> ex.authenticationEntryPoint((request, response, authException) -> {
-                    response.setStatus(401);
-                    response.setHeader("WWW-Authenticate", "Bearer");
-                    response.setContentType("application/json");
-                    response.getWriter().write("{\"timestamp\":\"" + java.time.Instant.now()
-                            + "\",\"error\":\"Missing, invalid or expired access token\"}");
-                }))
+                .exceptionHandling(ex -> ex
+                        .authenticationEntryPoint((request, response, authException) -> {
+                            response.setStatus(401);
+                            response.setHeader("WWW-Authenticate", "Bearer");
+                            response.setContentType("application/json");
+                            response.getWriter().write("{\"timestamp\":\"" + java.time.Instant.now()
+                                    + "\",\"error\":\"Missing, invalid or expired access token\"}");
+                        })
+                        // 403, not 401: the caller is authenticated but lacks the role.
+                        // A 401 would make clients refresh/log out needlessly.
+                        .accessDeniedHandler((request, response, accessDeniedException) -> {
+                            response.setStatus(403);
+                            response.setContentType("application/json");
+                            response.getWriter().write("{\"timestamp\":\"" + java.time.Instant.now()
+                                    + "\",\"error\":\"Access denied\"}");
+                        }))
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();

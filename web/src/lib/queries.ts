@@ -473,10 +473,11 @@ export interface PlatformOrganisation {
   updatedAt: string
 }
 
-export function usePlatformDashboard() {
+export function usePlatformDashboard(enabled = true) {
   return useQuery<PlatformDashboardMetrics>({
     queryKey: ['platform', 'admin', 'dashboard'],
     queryFn: () => api.get<PlatformDashboardMetrics>('/platform/admin/dashboard'),
+    enabled,
   })
 }
 

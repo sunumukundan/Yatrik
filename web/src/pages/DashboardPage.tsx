@@ -78,8 +78,9 @@ export function DashboardPage() {
   const utilization = ['SUPER_ADMIN', 'ADMIN', 'FLEET_OWNER', 'DRIVER'].includes(role) ? useUtilization(from, to) : { data: null, isLoading: false, error: null }
   const fuel = ['SUPER_ADMIN', 'ADMIN', 'FLEET_OWNER'].includes(role) ? useFuelSpend(from, to) : { data: null, isLoading: false, error: null }
 
-  // Platform dashboard for SUPER_ADMIN
-  const platformDashboard = usePlatformDashboard()
+  // Platform dashboard is SUPER_ADMIN-only; other roles must not request it
+  // (identity-service answers 401, which would trigger a session refresh/logout).
+  const platformDashboard = usePlatformDashboard(role === 'SUPER_ADMIN')
 
   const loading = role === 'SUPER_ADMIN'
     ? platformDashboard.isLoading
